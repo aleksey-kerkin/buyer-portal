@@ -15,6 +15,7 @@ describe("order seed", () => {
       processedCount: number;
       totalCount: number;
       totalKopecks: number;
+      invoice: { url: string };
       items: Array<{ id: number; status: string }>;
     };
 
@@ -29,5 +30,6 @@ describe("order seed", () => {
       order.items.filter((item) => item.status === "matched"),
     ).toHaveLength(9);
     expect(order.items[9]?.status).toBe("pending");
+    expect(order.invoice.url).toBe("/api/orders/853933/invoice");
   });
 });
