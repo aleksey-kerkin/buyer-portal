@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ClockIcon } from "@/components/icons";
 import { formatRubles } from "@/lib/format";
 import type { OrderItem } from "@/domain/types";
 import type { OrderSummary } from "@/domain/order-view";
@@ -37,17 +38,17 @@ export function ItemList({ items, summary }: ItemListProps) {
   );
 
   const tabs: { id: FilterId; label: string }[] = [
-    { id: "all", label: `Все (${summary.totalCount})` },
-    { id: "matched", label: `Подобрано (${summary.matchedCount})` },
-    { id: "pending", label: `В подборе (${summary.pendingCount})` },
+    { id: "all", label: `Все ${summary.totalCount}` },
+    { id: "matched", label: `Подобрано ${summary.matchedCount}` },
+    { id: "pending", label: `В подборе ${summary.pendingCount}` },
   ];
 
   return (
     <section className="border border-border bg-card">
-      <div className="border-b border-border px-4 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-ink">Позиции заказа</h2>
+      <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-sm font-semibold text-ink">Позиции заказа</h2>
         <div
-          className="mt-3 flex flex-wrap gap-2"
+          className="flex flex-wrap gap-1"
           role="tablist"
           aria-label="Фильтр позиций"
         >
@@ -60,7 +61,7 @@ export function ItemList({ items, summary }: ItemListProps) {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-11 border px-3 text-sm font-medium md:min-h-10 ${
+                className={`min-h-9 border px-2.5 text-xs font-medium ${
                   selected
                     ? "border-accent bg-accent text-white"
                     : "border-border bg-card text-ink hover:border-accent"
@@ -74,34 +75,125 @@ export function ItemList({ items, summary }: ItemListProps) {
       </div>
 
       {visibleItems.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted sm:px-6">{EMPTY_COPY[filter]}</p>
+        <p className="px-4 py-5 text-sm text-muted">{EMPTY_COPY[filter]}</p>
       ) : (
-        <ul>
-          {visibleItems.map((item) => (
-            <li
-              key={item.id}
-              className="border-b border-border last:border-b-0"
-            >
-              <ItemRow item={item} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="hidden min-w-0 lg:block">
+            <table className="w-full table-fixed border-collapse text-left text-sm">
+              <colgroup>
+                <col className="w-[52%]" />
+                <col className="w-[14%]" />
+                <col className="w-[17%]" />
+                <col className="w-[17%]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-border text-[11px] tracking-wide text-muted">
+                  <th className="px-4 py-2 font-medium">Позиция</th>
+                  <th className="px-3 py-2 text-right font-medium">Кол-во</th>
+                  <th className="px-3 py-2 text-right font-medium">Цена</th>
+                  <th className="px-4 py-2 text-right font-medium">Сумма</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleItems.map((item) => (
+                  <ItemTableRow key={item.id} item={item} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="lg:hidden">
+            {visibleItems.map((item) => (
+              <li
+                key={item.id}
+                className="border-b border-border last:border-b-0"
+              >
+                <ItemCard item={item} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
 }
 
-function ItemRow({ item }: { item: OrderItem }) {
+function PendingMeta() {
+  return (
+    <>
+      <p className="mt-1.5 inline-flex items-center gap-1 border border-ochre bg-ochre-tint px-1.5 py-0.5 text-xs font-medium text-ochre">
+        <ClockIcon className="h-3.5 w-3.5" />
+        Подбираем у поставщика
+      </p>
+      <p className="mt-1 text-xs text-ochre">Цена и срок уточняются</p>
+    </>
+  );
+}
+
+function ItemTableRow({ item }: { item: OrderItem }) {
   if (item.status === "pending") {
     return (
-      <article className="border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-4 sm:px-6">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+      <tr className="border-b border-border last:border-b-0">
+        <td className="border-l-4 border-l-ochre bg-ochre-tint/50 px-4 py-2.5">
+          <p className="font-medium leading-snug text-ink">{item.clientName}</p>
+          <PendingMeta />
+        </td>
+        <td className="bg-ochre-tint/50 px-3 py-2.5 text-right tabular-nums text-ink">
+          {item.quantity} {item.unit}
+        </td>
+        <td className="bg-ochre-tint/50 px-3 py-2.5 text-right text-xs text-ochre">
+          Цена и срок уточняются
+        </td>
+        <td className="bg-ochre-tint/50 px-4 py-2.5 text-right text-xs text-ochre">
+          Цена и срок уточняются
+        </td>
+      </tr>
+    );
+  }
+
+  return (
+    <tr className="border-b border-border last:border-b-0">
+      <td className="px-4 py-2.5">
+        <p className="font-medium leading-snug text-ink">{item.clientName}</p>
+        {item.supplierName ? (
+          <p className="mt-0.5 text-xs leading-snug text-muted">
+            {item.supplierName}
+            {item.supplierSku ? (
+              <>
+                {" · "}
+                <span className="font-mono text-ink">{item.supplierSku}</span>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {item.shippingEta ? (
+          <p className="mt-0.5 text-xs text-muted">{item.shippingEta}</p>
+        ) : null}
+      </td>
+      <td className="px-3 py-2.5 text-right tabular-nums text-ink">
+        {item.quantity} {item.unit}
+      </td>
+      <td className="px-3 py-2.5 text-right tabular-nums text-muted">
+        {item.unitPriceKopecks === null
+          ? null
+          : formatRubles(item.unitPriceKopecks)}
+      </td>
+      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-ink">
+        {item.lineTotalKopecks === null
+          ? null
+          : formatRubles(item.lineTotalKopecks)}
+      </td>
+    </tr>
+  );
+}
+
+function ItemCard({ item }: { item: OrderItem }) {
+  if (item.status === "pending") {
+    return (
+      <article className="border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium leading-snug text-ink">{item.clientName}</p>
-            <p className="mt-2 inline-flex min-h-8 items-center border border-ochre bg-ochre-tint px-2 text-sm font-medium text-ochre">
-              Подбираем у поставщика
-            </p>
-            <p className="mt-2 text-sm text-ochre">Цена и срок уточняются</p>
+            <PendingMeta />
           </div>
           <p className="shrink-0 text-sm tabular-nums text-ink">
             {item.quantity} {item.unit}
@@ -111,40 +203,37 @@ function ItemRow({ item }: { item: OrderItem }) {
     );
   }
 
-  const unitPrice =
-    item.unitPriceKopecks === null ? null : formatRubles(item.unitPriceKopecks);
-  const lineTotal =
-    item.lineTotalKopecks === null ? null : formatRubles(item.lineTotalKopecks);
-
   return (
-    <article className="px-4 py-4 sm:px-6">
-      <div className="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
-        <div className="min-w-0">
-          <p className="font-medium leading-snug text-ink">{item.clientName}</p>
-          {item.supplierName ? (
-            <p className="mt-1 text-sm leading-snug text-muted">
-              {item.supplierName}
-              {item.supplierSku ? (
-                <>
-                  {" · "}
-                  <span className="font-mono text-ink">{item.supplierSku}</span>
-                </>
-              ) : null}
+    <article className="px-4 py-3">
+      <p className="font-medium leading-snug text-ink">{item.clientName}</p>
+      {item.supplierName ? (
+        <p className="mt-1 text-xs leading-snug text-muted">
+          {item.supplierName}
+          {item.supplierSku ? (
+            <>
+              {" · "}
+              <span className="font-mono text-ink">{item.supplierSku}</span>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {item.shippingEta ? (
+        <p className="mt-1 text-xs text-muted">{item.shippingEta}</p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <p className="tabular-nums text-ink">
+          {item.quantity} {item.unit}
+        </p>
+        <div className="text-right">
+          {item.unitPriceKopecks !== null ? (
+            <p className="text-xs tabular-nums text-muted">
+              {formatRubles(item.unitPriceKopecks)} за {item.unit}
             </p>
           ) : null}
-          {item.shippingEta ? (
-            <p className="mt-2 text-sm text-muted">{item.shippingEta}</p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1 text-sm md:items-end">
-          <p className="tabular-nums text-ink">
-            {item.quantity} {item.unit}
-          </p>
-          {unitPrice ? (
-            <p className="tabular-nums text-muted">{unitPrice} за {item.unit}</p>
-          ) : null}
-          {lineTotal ? (
-            <p className="font-medium tabular-nums text-ink">{lineTotal}</p>
+          {item.lineTotalKopecks !== null ? (
+            <p className="font-medium tabular-nums text-ink">
+              {formatRubles(item.lineTotalKopecks)}
+            </p>
           ) : null}
         </div>
       </div>

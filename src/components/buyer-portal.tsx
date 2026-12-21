@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DemoBar, type DemoAction } from "@/components/demo-bar";
-import { InvoicePanel } from "@/components/invoice-panel";
 import { ItemList } from "@/components/item-list";
-import { OrderTotal } from "@/components/order-total";
+import { OrderHeader } from "@/components/order-header";
 import { PayerCard } from "@/components/payer-card";
-import { PaymentPanel } from "@/components/payment-panel";
 import { StatusSummary } from "@/components/status-summary";
+import { SummaryInvoiceCard } from "@/components/summary-invoice-card";
 import type { OrderView } from "@/domain/order-view";
 
 const ORDER_NUMBER = "853933";
@@ -111,7 +110,7 @@ export function BuyerPortal() {
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-5xl items-center px-4 py-16">
+      <main className="mx-auto flex min-h-screen max-w-6xl items-center px-4 py-16">
         <p className="text-base text-muted">Загружаем заказ…</p>
       </main>
     );
@@ -119,7 +118,7 @@ export function BuyerPortal() {
 
   if (loadError || !view) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-5xl flex-col items-start justify-center gap-4 px-4 py-16">
+      <main className="mx-auto flex min-h-screen max-w-6xl flex-col items-start justify-center gap-4 px-4 py-16">
         <p className="text-base text-ink">Не удалось загрузить заказ.</p>
         <button
           type="button"
@@ -134,28 +133,47 @@ export function BuyerPortal() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <DemoBar busy={busy} error={actionError} onAction={(action) => void handleAction(action)} />
-      <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 sm:gap-5 sm:py-8">
-        <header className="border border-border bg-card px-4 py-5 sm:px-6">
-          <p className="text-sm text-muted">Заказ</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Кабинет покупателя
-          </h1>
-          <p className="mt-2 font-mono text-lg text-ink">{view.order.number}</p>
-        </header>
-
-        <StatusSummary status={view.status} timeline={view.timeline} />
-        <PaymentPanel
-          payment={view.status.payment}
-          paymentNote={view.status.paymentNote}
-        />
-        <ItemList items={view.order.items} summary={view.summary} />
-        <OrderTotal summary={view.summary} />
-        <InvoicePanel
+      <DemoBar
+        busy={busy}
+        error={actionError}
+        processingStatus={view.order.processingStatus}
+        processingLabel={view.status.processing.label}
+        onAction={(action) => void handleAction(action)}
+      />
+      <main className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:py-4">
+        <OrderHeader
           orderNumber={view.order.number}
-          invoice={view.order.invoice}
+          payerName={view.order.payer.name}
+          status={view.status}
+          summary={view.summary}
         />
-        <PayerCard payer={view.order.payer} />
+
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <div className="order-1">
+            <StatusSummary status={view.status} timeline={view.timeline} />
+          </div>
+
+          <aside className="order-2 flex flex-col gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <SummaryInvoiceCard
+              orderNumber={view.order.number}
+              summary={view.summary}
+              payment={view.status.payment}
+              paymentNote={view.status.paymentNote}
+              invoice={view.order.invoice}
+            />
+            <div className="hidden lg:block">
+              <PayerCard payer={view.order.payer} />
+            </div>
+          </aside>
+
+          <div className="order-3 lg:col-start-1">
+            <ItemList items={view.order.items} summary={view.summary} />
+          </div>
+
+          <div className="order-4 lg:hidden">
+            <PayerCard payer={view.order.payer} />
+          </div>
+        </div>
       </main>
     </div>
   );

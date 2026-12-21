@@ -12,6 +12,7 @@
   --pine-tint: #ecf5f0;
   --ochre: #9a5b13;
   --ochre-tint: #fdf6ec;
+  --demo: #eceae2;
 }
 
 @theme inline {
@@ -26,6 +27,7 @@
   --color-pine-tint: var(--pine-tint);
   --color-ochre: var(--ochre);
   --color-ochre-tint: var(--ochre-tint);
+  --color-demo: var(--demo);
   --font-sans: var(--font-ibm-plex-sans), "IBM Plex Sans", ui-sans-serif,
     system-ui, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace,

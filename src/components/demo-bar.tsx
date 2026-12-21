@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SlidersIcon } from "@/components/icons";
 import { PROCESSING_LABELS } from "@/domain/status";
 import type { ProcessingStatus } from "@/domain/types";
 
@@ -14,6 +15,8 @@ export type DemoAction =
 type DemoBarProps = {
   busy: boolean;
   error: string | null;
+  processingStatus: ProcessingStatus;
+  processingLabel: string;
   onAction: (action: DemoAction) => void;
 };
 
@@ -25,45 +28,122 @@ const PRESETS: ProcessingStatus[] = [
   "shipped",
 ];
 
-const buttonClass =
-  "inline-flex min-h-11 items-center justify-center border border-border bg-card px-3 text-sm font-medium text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-60";
+const actionClass =
+  "inline-flex min-h-8 items-center justify-center border border-border bg-card px-2 text-xs font-medium text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-60";
 
-export function DemoBar({ busy, error, onAction }: DemoBarProps) {
-  const [open, setOpen] = useState(true);
+export function DemoBar({
+  busy,
+  error,
+  processingStatus,
+  processingLabel,
+  onAction,
+}: DemoBarProps) {
+  // undefined = CSS default: collapsed below 1024px, open on desktop.
+  const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined);
+
+  const panelClass =
+    userOpen === true
+      ? "flex"
+      : userOpen === false
+        ? "hidden"
+        : "hidden lg:flex";
+  const collapsedTitleClass =
+    userOpen === true
+      ? "hidden"
+      : userOpen === false
+        ? "inline"
+        : "inline lg:hidden";
+  const openTitleClass =
+    userOpen === true
+      ? "inline"
+      : userOpen === false
+        ? "hidden"
+        : "hidden lg:inline";
+  const expandButtonClass =
+    userOpen === true
+      ? "hidden"
+      : userOpen === false
+        ? "inline-flex"
+        : "inline-flex lg:hidden";
+  const collapseButtonClass =
+    userOpen === true
+      ? "inline-flex"
+      : userOpen === false
+        ? "hidden"
+        : "hidden lg:inline-flex";
 
   return (
-    <section className="border-b border-border bg-canvas">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <h2 className="text-sm font-semibold text-ink">Демо-режим для проверки</h2>
+    <section className="border-b border-border bg-demo">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <SlidersIcon className="h-4 w-4 text-muted" />
+          <h2 className="text-xs font-semibold leading-snug tracking-wide text-ink">
+            <span className={collapsedTitleClass}>
+              Демо-режим · {processingLabel} · Развернуть
+            </span>
+            <span className={openTitleClass}>Демо-режим для проверки</span>
+          </h2>
+        </div>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center border border-border px-3 text-sm text-ink hover:border-accent"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
+          className={`${expandButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink hover:border-accent`}
+          aria-expanded={false}
+          onClick={() => setUserOpen(true)}
         >
-          {open ? "Свернуть" : "Развернуть"}
+          Развернуть
+        </button>
+        <button
+          type="button"
+          className={`${collapseButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink hover:border-accent`}
+          aria-expanded={true}
+          onClick={() => setUserOpen(false)}
+        >
+          Свернуть
         </button>
       </div>
 
-      {open ? (
-        <div className="mx-auto max-w-5xl px-4 pb-4">
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                className={buttonClass}
-                disabled={busy}
-                onClick={() => onAction({ type: "preset", preset })}
-              >
-                {PROCESSING_LABELS[preset]}
-              </button>
-            ))}
+      <div
+        className={`${panelClass} mx-auto max-w-6xl flex-col gap-2 px-4 pb-2 lg:flex-row lg:items-end lg:justify-between`}
+      >
+        <div className="min-w-0">
+          <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
+            Этапы
+          </p>
+          <div
+            className="flex flex-wrap border border-border bg-card"
+            role="group"
+            aria-label="Этапы"
+          >
+            {PRESETS.map((preset) => {
+              const active = preset === processingStatus;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={active}
+                  onClick={() => onAction({ type: "preset", preset })}
+                  className={`min-h-8 border-r border-border px-2 text-xs font-medium last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    active
+                      ? "bg-accent text-white"
+                      : "bg-card text-ink hover:bg-canvas"
+                  }`}
+                >
+                  {PROCESSING_LABELS[preset]}
+                </button>
+              );
+            })}
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">
+        </div>
+
+        <div>
+          <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
+            Действия API
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              className={`${buttonClass} border-accent text-accent`}
+              className={actionClass}
               disabled={busy}
               onClick={() => onAction({ type: "complete_pending_item" })}
             >
@@ -71,15 +151,7 @@ export function DemoBar({ busy, error, onAction }: DemoBarProps) {
             </button>
             <button
               type="button"
-              className={`${buttonClass} border-accent text-accent`}
-              disabled={busy}
-              onClick={() => onAction({ type: "mark_paid" })}
-            >
-              Отметить оплату
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
+              className={actionClass}
               disabled={busy}
               onClick={() => onAction({ type: "mark_payment_checking" })}
             >
@@ -87,20 +159,30 @@ export function DemoBar({ busy, error, onAction }: DemoBarProps) {
             </button>
             <button
               type="button"
-              className={buttonClass}
+              className={actionClass}
               disabled={busy}
+              onClick={() => onAction({ type: "mark_paid" })}
+            >
+              Отметить оплату
+            </button>
+            <button
+              type="button"
+              className="inline-flex min-h-8 items-center px-1.5 text-xs text-muted underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
+              disabled={busy}
+              aria-label="Сбросить к исходным данным"
               onClick={() => onAction({ type: "reset" })}
             >
-              Сбросить к исходным данным
+              Сбросить
             </button>
           </div>
-          {error ? (
-            <p className="mt-3 text-sm text-ochre" role="alert">
-              {error}
-            </p>
-          ) : null}
         </div>
-      ) : null}
+
+        {error ? (
+          <p className="text-xs text-ochre lg:basis-full" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
