@@ -1,4 +1,9 @@
-import { formatRubles, matchedItemsLabel } from "@/lib/format";
+import {
+  FINAL_TOTAL_LABEL,
+  formatRubles,
+  matchedItemsLabel,
+  remainingItemsNote,
+} from "@/lib/format";
 import type { OrderSummary } from "@/domain/order-view";
 
 type OrderTotalProps = {
@@ -6,7 +11,8 @@ type OrderTotalProps = {
 };
 
 export function OrderTotal({ summary }: OrderTotalProps) {
-  const preliminary = summary.isTotalPreliminary;
+  const preliminary = summary.pendingCount > 0;
+  const remainingNote = remainingItemsNote(summary.pendingCount);
 
   return (
     <section className="border border-border bg-card p-4 sm:p-6">
@@ -16,16 +22,14 @@ export function OrderTotal({ summary }: OrderTotalProps) {
           {matchedItemsLabel(summary.matchedCount)}
         </p>
       ) : (
-        <p className="mt-2 text-sm text-muted">Итоговая сумма по всем позициям</p>
+        <p className="mt-2 text-sm text-muted">{FINAL_TOTAL_LABEL}</p>
       )}
       <p className="mt-3 text-2xl font-semibold tabular-nums text-ink">
         {formatRubles(summary.totalKopecks)}
         <span className="ml-2 text-base font-normal text-muted">без НДС</span>
       </p>
-      {preliminary ? (
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Сумма изменится после подбора оставшейся позиции.
-        </p>
+      {remainingNote ? (
+        <p className="mt-2 text-sm leading-relaxed text-muted">{remainingNote}</p>
       ) : null}
     </section>
   );

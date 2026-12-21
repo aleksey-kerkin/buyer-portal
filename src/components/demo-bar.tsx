@@ -32,7 +32,7 @@ export function DemoBar({ busy, error, onAction }: DemoBarProps) {
   const [open, setOpen] = useState(true);
 
   return (
-    <section className="border-b border-border bg-card">
+    <section className="border-b border-border bg-canvas">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
         <h2 className="text-sm font-semibold text-ink">Демо-режим для проверки</h2>
         <button

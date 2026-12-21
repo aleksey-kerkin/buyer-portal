@@ -78,7 +78,10 @@ export function ItemList({ items, summary }: ItemListProps) {
       ) : (
         <ul>
           {visibleItems.map((item) => (
-            <li key={item.id}>
+            <li
+              key={item.id}
+              className="border-b border-border last:border-b-0"
+            >
               <ItemRow item={item} />
             </li>
           ))}
@@ -91,7 +94,7 @@ export function ItemList({ items, summary }: ItemListProps) {
 function ItemRow({ item }: { item: OrderItem }) {
   if (item.status === "pending") {
     return (
-      <article className="border-b border-border border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-4 last:border-b-0 sm:px-6">
+      <article className="border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-4 sm:px-6">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0">
             <p className="font-medium leading-snug text-ink">{item.clientName}</p>
@@ -114,7 +117,7 @@ function ItemRow({ item }: { item: OrderItem }) {
     item.lineTotalKopecks === null ? null : formatRubles(item.lineTotalKopecks);
 
   return (
-    <article className="border-b border-border px-4 py-4 last:border-b-0 sm:px-6">
+    <article className="px-4 py-4 sm:px-6">
       <div className="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-6">
         <div className="min-w-0">
           <p className="font-medium leading-snug text-ink">{item.clientName}</p>
