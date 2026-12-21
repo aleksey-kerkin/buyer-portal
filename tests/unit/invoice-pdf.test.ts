@@ -4,10 +4,11 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { ITEM_10_MATCH } from "@/domain/item-match";
 import type { Order } from "@/domain/types";
+import { buildInvoicePdf } from "@/server/pdf/invoice-pdf";
 import {
-  buildInvoicePdf,
-  invoiceSurchargeLines,
-} from "@/server/pdf/invoice-pdf";
+  extractPdfText,
+  normalizePdfText,
+} from "../helpers/extract-pdf-text";
 
 function loadSeedOrder(): Order {
   const raw = readFileSync(
@@ -45,6 +46,11 @@ function pdfMagic(bytes: Uint8Array): string {
   return new TextDecoder("ascii").decode(bytes.slice(0, 4));
 }
 
+async function invoiceText(order: Order): Promise<string> {
+  const bytes = await buildInvoicePdf(order);
+  return normalizePdfText(extractPdfText(bytes));
+}
+
 describe("invoice PDF fonts", () => {
   it("bundles Cyrillic IBM Plex Sans TTF files larger than 50 KB", () => {
     const regular = statSync(
@@ -67,34 +73,126 @@ describe("buildInvoicePdf", () => {
     expect(bytes.byteLength).toBeGreaterThan(1000);
 
     const document = await PDFDocument.load(bytes);
-    expect(document.getPageCount()).toBeGreaterThan(0);
+    expect(document.getPageCount()).toBe(1);
     const { width, height } = document.getPage(0).getSize();
     expect(width).toBeCloseTo(595.28, 1);
     expect(height).toBeCloseTo(841.89, 1);
   });
 
-  it("builds a PDF for a fully matched order", async () => {
+  it("builds a one-page PDF for a fully matched order", async () => {
     const bytes = await buildInvoicePdf(fullyMatchedOrder());
 
     expect(pdfMagic(bytes)).toBe("%PDF");
     expect(bytes.byteLength).toBeGreaterThan(1000);
+
+    const document = await PDFDocument.load(bytes);
+    expect(document.getPageCount()).toBe(1);
   });
 
-  it("builds a Cyrillic PDF with surcharge lines and без НДС", async () => {
+  it("renders the reference header, banner, and parties", async () => {
+    const text = await invoiceText(loadSeedOrder());
+
+    expect(text).toContain("УЧЕБНЫЙ СЧЁТ");
+    expect(text).toContain("DEMO-853933 / Заявка №853933");
+    expect(text).toContain(
+      "ВЫМЫШЛЕННЫЕ ДАННЫЕ. НЕ ДЛЯ РЕАЛЬНЫХ ПЛАТЕЖЕЙ.",
+    );
+    expect(text).toContain(
+      "Поставщик: ООО Учебный поставщик (вымышленная организация).",
+    );
+    expect(text).toContain("Плательщик: ООО Учебный покупатель");
+    expect(text).toContain(
+      "Тестовые ИНН 0000000000 / КПП 000000000",
+    );
+    expect(text).toContain(
+      "Учебный адрес, дом 0 / buyer@example.com",
+    );
+    expect(text).toContain(
+      "Банковские реквизиты не указаны: документ учебный.",
+    );
+  });
+
+  it("renders the five-column matched-item table", async () => {
+    const text = await invoiceText(loadSeedOrder());
+
+    expect(text).toContain("Товар поставщика");
+    expect(text).toContain("Кол-во");
+    expect(text).toContain("Цена, руб.");
+    expect(text).toContain("Сумма, руб.");
+    expect(text).toContain(
+      "Труба ПВХ Sinikon DN110×3,2 SN4, 3000 мм",
+    );
+    expect(text).toContain("16 304,00");
+    expect(text).not.toContain("Артикул");
+    expect(text).not.toContain("Подобранные позиции");
+  });
+
+  it("shows unpaid ready_partial totals and the pending item note", async () => {
+    const text = await invoiceText(loadSeedOrder());
+
+    expect(text).toContain(
+      "Итого к оплате: 131 786,00 ₽ без НДС",
+    );
+    expect(text).toContain("Учебная сумма, без НДС.");
+    expect(text).toContain(
+      "Позиция 10: Тройник DN160/110 45°, 4 шт. — ожидает подбора, в счёт и итог не включена.",
+    );
+    expect(text).toContain("В счёт включены 9 из 10 позиций.");
+    expect(text).toContain("Статус оплаты: Не оплачен");
+    expect(text).not.toContain(ITEM_10_MATCH.supplierName);
+  });
+
+  it("lists all 10 matched items on ready_complete", async () => {
+    const text = await invoiceText(fullyMatchedOrder());
+
+    expect(text).toContain(ITEM_10_MATCH.supplierName);
+    expect(text).toContain(
+      "Итого к оплате: 139 246,00 ₽ без НДС",
+    );
+    expect(text).toContain(
+      "В счёт включены все 10 подобранных позиций.",
+    );
+    expect(text).toContain("Статус оплаты: Не оплачен");
+    expect(text).not.toContain("ожидает подбора");
+  });
+
+  it("shows surcharge lines for a partially paid order", async () => {
     const order = fullyMatchedOrder();
     order.paidKopecks = 13178600;
     order.paymentStatus = "partially_paid";
 
-    expect(invoiceSurchargeLines(order)).toEqual([
-      "Оплачено: 131 786,00 ₽",
-      "К доплате: 7 460,00 ₽ без НДС",
-    ]);
-
     const bytes = await buildInvoicePdf(order);
     expect(pdfMagic(bytes)).toBe("%PDF");
-    expect(bytes.byteLength).toBeGreaterThan(1000);
 
     const document = await PDFDocument.load(bytes);
-    expect(document.getPageCount()).toBeGreaterThan(0);
+    expect(document.getPageCount()).toBe(1);
+
+    const text = normalizePdfText(extractPdfText(bytes));
+    expect(text).toContain(
+      "Итого по заказу: 139 246,00 ₽ без НДС",
+    );
+    expect(text).toContain("Оплачено: 131 786,00 ₽");
+    expect(text).toContain("К доплате: 7 460,00 ₽ без НДС");
+    expect(text).toContain("Статус оплаты: Требуется доплата");
+    expect(text).toContain("без НДС");
+  });
+
+  it("shows paid totals after the invoice is fully paid", async () => {
+    const order = fullyMatchedOrder();
+    order.paidKopecks = 13924600;
+    order.paymentStatus = "paid";
+
+    const text = await invoiceText(order);
+    expect(text).toContain("Итого: 139 246,00 ₽ без НДС");
+    expect(text).toContain("Оплачено: 139 246,00 ₽");
+    expect(text).toContain("Статус оплаты: Оплачен");
+  });
+
+  it("renders the training footer", async () => {
+    const text = await invoiceText(loadSeedOrder());
+
+    expect(text).toContain(
+      "Учебный документ / Вымышленные реквизиты / Не для реальных платежей",
+    );
   });
 });
