@@ -18,7 +18,7 @@
   "invoice": {
     "number": "DEMO-853933",
     "filename": "invoice-demo.pdf",
-    "url": "/materials/invoice-demo.pdf",
+    "url": "/api/orders/853933/invoice",
     "isTraining": true,
     "note": "Учебный счёт. Не для реальных платежей."
   },

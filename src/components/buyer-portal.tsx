@@ -42,9 +42,13 @@ async function fetchOrderView(): Promise<OrderView> {
   return (await response.json()) as OrderView;
 }
 
-export function BuyerPortal() {
-  const [view, setView] = useState<OrderView | null>(null);
-  const [loading, setLoading] = useState(true);
+export function BuyerPortal({
+  initialOrder,
+}: {
+  initialOrder: OrderView | null;
+}) {
+  const [view, setView] = useState<OrderView | null>(initialOrder);
+  const [loading, setLoading] = useState(initialOrder === null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -81,8 +85,11 @@ export function BuyerPortal() {
   }, []);
 
   useEffect(() => {
+    if (initialOrder) {
+      return;
+    }
     void loadOrder();
-  }, [loadOrder]);
+  }, [initialOrder, loadOrder]);
 
   const reloadAfterMutation = useCallback(async () => {
     const nextView = await fetchOrderView();
