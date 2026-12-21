@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoBar } from "@/components/demo-bar";
 import type { PaymentStatus, ProcessingStatus } from "@/domain/types";
@@ -146,6 +147,46 @@ describe("DemoBar hardening", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Развернуть" }),
+    ).toBeInTheDocument();
+  });
+
+  it("enables both payment buttons while a surcharge is due", () => {
+    renderBar("ready_complete", "partially_paid", "Все позиции подобраны");
+    expect(
+      screen.getByRole("button", { name: "Проверяем оплату" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Отметить оплату" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps the mobile demo bar open after an API action", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn(async () => true);
+    render(
+      <DemoBar
+        busy={false}
+        error={null}
+        processingStatus="ready_partial"
+        paymentStatus="unpaid"
+        processingLabel="Подобрано частично"
+        onAction={onAction}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Развернуть" }));
+    await user.click(
+      screen.getByRole("button", { name: "Завершить подбор №10" }),
+    );
+
+    expect(onAction).toHaveBeenCalledWith({
+      type: "complete_pending_item",
+    });
+    expect(
+      screen.getByRole("button", { name: "Завершить подбор №10" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Свернуть" }),
     ).toBeInTheDocument();
   });
 

@@ -26,7 +26,7 @@ function paymentBadgeClass(code: OrderStatusView["payment"]["code"]): string {
   if (code === "paid") {
     return "border-pine bg-pine-tint text-pine";
   }
-  if (code === "checking") {
+  if (code === "checking" || code === "partially_paid") {
     return "border-ochre bg-ochre-tint text-ochre";
   }
   return "border-border bg-canvas text-ink";

@@ -4,6 +4,7 @@ import { AnimatedTotal } from "@/components/animated-total";
 import { DownloadIcon, ExternalLinkIcon } from "@/components/icons";
 import {
   FINAL_TOTAL_LABEL,
+  formatRubles,
   matchedItemsLabel,
   remainingItemsNote,
 } from "@/lib/format";
@@ -23,7 +24,7 @@ function paymentTone(code: OrderStatusView["payment"]["code"]): string {
   if (code === "paid") {
     return "border-pine bg-pine-tint text-pine";
   }
-  if (code === "checking") {
+  if (code === "checking" || code === "partially_paid") {
     return "border-ochre bg-ochre-tint text-ochre";
   }
   return "border-border bg-canvas text-ink";
@@ -40,6 +41,8 @@ export function SummaryInvoiceCard({
   const preliminary = summary.pendingCount > 0;
   const remainingNote = remainingItemsNote(summary.pendingCount);
   const invoiceReady = summary.matchedCount > 0;
+  const showSurcharge =
+    summary.paidKopecks > 0 && summary.remainingKopecks > 0;
   const downloadHref = `/api/orders/${orderNumber}/invoice?download=1`;
   const openHref = `/api/orders/${orderNumber}/invoice`;
   const disabledPdfClass =
@@ -81,6 +84,14 @@ export function SummaryInvoiceCard({
         </span>
       </div>
       <p className="mt-1 text-xs leading-snug text-muted">{paymentNote}</p>
+      {showSurcharge ? (
+        <div className="mt-2 space-y-0.5 text-xs leading-snug text-ink">
+          <p>Оплачено: {formatRubles(summary.paidKopecks)}</p>
+          <p>
+            К доплате: {formatRubles(summary.remainingKopecks)} без НДС
+          </p>
+        </div>
+      ) : null}
 
       <p className="mt-2 font-mono text-xs text-ink">{invoice.number}</p>
       <p className="mt-0.5 text-xs leading-snug text-muted">{invoice.note}</p>

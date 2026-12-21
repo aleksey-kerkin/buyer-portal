@@ -36,7 +36,10 @@ describe("order service", () => {
       totalCount: 10,
       isTotalPreliminary: true,
       totalKopecks: 13178600,
+      paidKopecks: 0,
+      remainingKopecks: 13178600,
     });
+    expect(view.order.paidKopecks).toBe(0);
     expect(view.order.processingStatus).toBe("ready_partial");
     expect(view.order.paymentStatus).toBe("unpaid");
     expect(view.order).toEqual(loadSeedOrder());
@@ -107,6 +110,7 @@ describe("order service", () => {
 
     expect(view.order.processingStatus).toBe("received");
     expect(view.order.paymentStatus).toBe("unpaid");
+    expect(view.order.paidKopecks).toBe(0);
     expect(view.order.processedCount).toBe(0);
     expect(view.order.totalKopecks).toBe(0);
     expect(view.summary.totalKopecks).toBe(0);
@@ -136,6 +140,8 @@ describe("order service", () => {
     const seed = loadSeedOrder();
     expect(view.order.processingStatus).toBe("ready_partial");
     expect(view.order.paymentStatus).toBe("paid");
+    expect(view.order.paidKopecks).toBe(13178600);
+    expect(view.summary.remainingKopecks).toBe(0);
     expect(view.order.items).toEqual(seed.items);
     expect(view.order.processedCount).toBe(9);
     expect(view.order.totalKopecks).toBe(13178600);
@@ -178,6 +184,7 @@ describe("order service", () => {
 
     expect(view.order).toEqual(seed);
     expect(view.order.paymentStatus).toBe("unpaid");
+    expect(view.order.paidKopecks).toBe(0);
     expect(view.order.processingStatus).toBe("ready_partial");
     expect(view.order.totalKopecks).toBe(13178600);
     expect(view.summary.totalKopecks).toBe(13178600);
@@ -194,6 +201,7 @@ describe("order service", () => {
 
     expect(view.order.processingStatus).toBe("matching");
     expect(view.order.paymentStatus).toBe("unpaid");
+    expect(view.order.paidKopecks).toBe(0);
     expect(view.order.processedCount).toBe(0);
     expect(view.order.totalKopecks).toBe(0);
     expect(view.order.items.every((item) => item.status === "pending")).toBe(
@@ -210,7 +218,9 @@ describe("order service", () => {
       preset: "ready_complete",
     });
     expect(complete.order.processingStatus).toBe("ready_complete");
-    expect(complete.order.paymentStatus).toBe("paid");
+    expect(complete.order.paymentStatus).toBe("partially_paid");
+    expect(complete.order.paidKopecks).toBe(13178600);
+    expect(complete.summary.remainingKopecks).toBe(746000);
     expect(complete.order.processedCount).toBe(10);
     expect(complete.order.totalKopecks).toBe(13924600);
     expect(
@@ -226,7 +236,8 @@ describe("order service", () => {
       preset: "shipped",
     });
     expect(shipped.order.processingStatus).toBe("shipped");
-    expect(shipped.order.paymentStatus).toBe("paid");
+    expect(shipped.order.paymentStatus).toBe("partially_paid");
+    expect(shipped.order.paidKopecks).toBe(13178600);
     expect(shipped.order.processedCount).toBe(10);
     expect(shipped.order.totalKopecks).toBe(13924600);
     expect(shipped.order.items.every((item) => item.status === "matched")).toBe(
@@ -297,6 +308,8 @@ describe("order service", () => {
       action: "mark_paid",
     });
     expect(fromUnpaid.order.paymentStatus).toBe("paid");
+    expect(fromUnpaid.order.paidKopecks).toBe(13178600);
+    expect(fromUnpaid.summary.remainingKopecks).toBe(0);
 
     const checkingService = createService();
     await checkingService.patchOrder("853933", {
@@ -350,5 +363,63 @@ describe("order service", () => {
     await expect(service.resetOrder("1")).rejects.toBeInstanceOf(
       OrderNotFoundError,
     );
+  });
+
+  it("requires a surcharge after paying at ready_partial and matching item 10", async () => {
+    const service = createService();
+    await service.patchOrder("853933", { action: "mark_paid" });
+
+    const view = await service.patchOrder("853933", {
+      action: "complete_pending_item",
+    });
+
+    expect(view.order.processingStatus).toBe("ready_complete");
+    expect(view.order.paymentStatus).toBe("partially_paid");
+    expect(view.order.totalKopecks).toBe(13924600);
+    expect(view.order.paidKopecks).toBe(13178600);
+    expect(view.summary.paidKopecks).toBe(13178600);
+    expect(view.summary.remainingKopecks).toBe(746000);
+    expect(view.status.payment.label).toBe("Требуется доплата");
+  });
+
+  it("lets checking and paid settle a remaining surcharge", async () => {
+    const service = createService();
+    await service.patchOrder("853933", { action: "mark_paid" });
+    await service.patchOrder("853933", {
+      action: "complete_pending_item",
+    });
+
+    const checking = await service.patchOrder("853933", {
+      action: "mark_payment_checking",
+    });
+    expect(checking.order.paymentStatus).toBe("checking");
+    expect(checking.order.paidKopecks).toBe(13178600);
+    expect(checking.summary.remainingKopecks).toBe(746000);
+
+    const paid = await service.patchOrder("853933", {
+      action: "mark_paid",
+    });
+    expect(paid.order.paymentStatus).toBe("paid");
+    expect(paid.order.paidKopecks).toBe(13924600);
+    expect(paid.summary.remainingKopecks).toBe(0);
+
+    await expect(
+      service.patchOrder("853933", { action: "mark_paid" }),
+    ).rejects.toBeInstanceOf(OrderConflictError);
+  });
+
+  it("resets checking to unpaid when the total changes and nothing was paid", async () => {
+    const service = createService();
+    await service.patchOrder("853933", {
+      action: "mark_payment_checking",
+    });
+
+    const view = await service.patchOrder("853933", {
+      action: "complete_pending_item",
+    });
+
+    expect(view.order.paymentStatus).toBe("unpaid");
+    expect(view.order.paidKopecks).toBe(0);
+    expect(view.summary.remainingKopecks).toBe(13924600);
   });
 });

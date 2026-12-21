@@ -61,6 +61,8 @@ describe("order view", () => {
       totalCount: 10,
       isTotalPreliminary: true,
       totalKopecks: 13178600,
+      paidKopecks: 0,
+      remainingKopecks: 13178600,
     });
   });
 
@@ -102,6 +104,7 @@ describe("order view", () => {
     expect(PAYMENT_LABELS).toEqual({
       unpaid: "Не оплачен",
       checking: "Проверяем оплату",
+      partially_paid: "Требуется доплата",
       paid: "Оплачен",
     });
 
@@ -295,16 +298,47 @@ describe("order view", () => {
   it("keeps buyerActionRequired false outside ready_complete unpaid", () => {
     const seed = loadSeedOrder();
     for (const processingStatus of PROCESSING_CODES) {
-      for (const paymentStatus of ["unpaid", "checking", "paid"] as const) {
+      for (const paymentStatus of [
+        "unpaid",
+        "checking",
+        "partially_paid",
+        "paid",
+      ] as const) {
         const order = structuredClone(seed);
         order.processingStatus = processingStatus;
         order.paymentStatus = paymentStatus;
         const required =
-          processingStatus === "ready_complete" && paymentStatus === "unpaid";
+          paymentStatus === "partially_paid" ||
+          (processingStatus === "ready_complete" &&
+            paymentStatus === "unpaid");
         expect(buildOrderView(order).status.buyerActionRequired).toBe(
           required,
         );
       }
     }
+  });
+
+  it("explains the item 10 surcharge on partially_paid", () => {
+    const order = matchEveryItem(loadSeedOrder());
+    order.paidKopecks = 13178600;
+    order.paymentStatus = "partially_paid";
+    const view = buildOrderView(order);
+
+    expect(view.status.payment).toEqual({
+      code: "partially_paid",
+      label: "Требуется доплата",
+    });
+    expect(view.summary.paidKopecks).toBe(13178600);
+    expect(view.summary.remainingKopecks).toBe(746000);
+    expect(view.status.paymentNote).toBe(
+      "Часть суммы уже оплачена. Требуется доплата.",
+    );
+    expect(view.status.next).toBe(
+      "Позиция №10 добавлена в счёт. Нужно доплатить 7 460,00 ₽ без НДС.",
+    );
+    expect(view.status.action).toBe(
+      "Доплатите оставшуюся сумму по обновлённому счёту.",
+    );
+    expect(view.status.buyerActionRequired).toBe(true);
   });
 });

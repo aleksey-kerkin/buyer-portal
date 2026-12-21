@@ -9,7 +9,6 @@ import {
   canCompletePendingItem,
   canMarkPaid,
   canMarkPaymentChecking,
-  shouldAutoCollapseDemoBar,
 } from "@/lib/demo-bar";
 import { MOTION_DURATION, tween } from "@/lib/motion";
 
@@ -102,16 +101,7 @@ export function DemoBar({
     userOpen === undefined ? undefined : userOpen ? "true" : "false";
 
   async function runAction(action: DemoAction) {
-    const succeeded = await onAction(action);
-    if (
-      shouldAutoCollapseDemoBar({
-        isDesktop: desktop,
-        actionType: action.type,
-        succeeded,
-      })
-    ) {
-      setUserOpen(false);
-    }
+    await onAction(action);
   }
 
   return (

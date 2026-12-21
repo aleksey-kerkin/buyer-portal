@@ -29,3 +29,10 @@ export function sumMatchedTotalKopecks(
     return sum + (item.lineTotalKopecks ?? 0);
   }, 0);
 }
+
+export function remainingKopecks(
+  totalKopecks: number,
+  paidKopecks: number,
+): number {
+  return Math.max(0, totalKopecks - paidKopecks);
+}

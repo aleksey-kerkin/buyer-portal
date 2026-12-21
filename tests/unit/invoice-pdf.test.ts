@@ -4,7 +4,10 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { ITEM_10_MATCH } from "@/domain/item-match";
 import type { Order } from "@/domain/types";
-import { buildInvoicePdf } from "@/server/pdf/invoice-pdf";
+import {
+  buildInvoicePdf,
+  invoiceSurchargeLines,
+} from "@/server/pdf/invoice-pdf";
 
 function loadSeedOrder(): Order {
   const raw = readFileSync(
@@ -75,5 +78,23 @@ describe("buildInvoicePdf", () => {
 
     expect(pdfMagic(bytes)).toBe("%PDF");
     expect(bytes.byteLength).toBeGreaterThan(1000);
+  });
+
+  it("builds a Cyrillic PDF with surcharge lines and без НДС", async () => {
+    const order = fullyMatchedOrder();
+    order.paidKopecks = 13178600;
+    order.paymentStatus = "partially_paid";
+
+    expect(invoiceSurchargeLines(order)).toEqual([
+      "Оплачено: 131 786,00 ₽",
+      "К доплате: 7 460,00 ₽ без НДС",
+    ]);
+
+    const bytes = await buildInvoicePdf(order);
+    expect(pdfMagic(bytes)).toBe("%PDF");
+    expect(bytes.byteLength).toBeGreaterThan(1000);
+
+    const document = await PDFDocument.load(bytes);
+    expect(document.getPageCount()).toBeGreaterThan(0);
   });
 });

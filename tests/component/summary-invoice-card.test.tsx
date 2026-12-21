@@ -37,6 +37,8 @@ function summary(matchedCount: number): OrderSummary {
     totalCount: 10,
     isTotalPreliminary: matchedCount < 10,
     totalKopecks: matchedCount === 0 ? 0 : 13178600,
+    paidKopecks: 0,
+    remainingKopecks: matchedCount === 0 ? 0 : 13178600,
   };
 }
 
@@ -100,5 +102,39 @@ describe("SummaryInvoiceCard PDF controls", () => {
     expect(
       screen.queryByText("Счёт сформируется после подбора позиций"),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Оплачено:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/К доплате:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/без НДС/)).toBeInTheDocument();
+  });
+
+  it("shows paid and remaining amounts when a surcharge is due", () => {
+    render(
+      <MotionProvider>
+        <SummaryInvoiceCard
+          orderNumber="853933"
+          summary={{
+            matchedCount: 10,
+            pendingCount: 0,
+            totalCount: 10,
+            isTotalPreliminary: false,
+            totalKopecks: 13924600,
+            paidKopecks: 13178600,
+            remainingKopecks: 746000,
+          }}
+          payment={{
+            code: "partially_paid",
+            label: "Требуется доплата",
+          }}
+          paymentNote="Часть суммы уже оплачена. Требуется доплата."
+          invoice={invoice}
+        />
+      </MotionProvider>,
+    );
+
+    expect(screen.getByText("Оплачено: 131 786,00 ₽")).toBeInTheDocument();
+    expect(
+      screen.getByText("К доплате: 7 460,00 ₽ без НДС"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Требуется доплата")).toBeInTheDocument();
   });
 });

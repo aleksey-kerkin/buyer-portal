@@ -19,6 +19,7 @@ export const PROCESSING_LABELS: Record<ProcessingStatus, string> = {
 export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
   unpaid: "Не оплачен",
   checking: "Проверяем оплату",
+  partially_paid: "Требуется доплата",
   paid: "Оплачен",
 };
 

@@ -5,7 +5,11 @@ export type ProcessingStatus =
   | "ready_complete"
   | "shipped";
 
-export type PaymentStatus = "unpaid" | "checking" | "paid";
+export type PaymentStatus =
+  | "unpaid"
+  | "checking"
+  | "partially_paid"
+  | "paid";
 
 export type ItemStatus = "matched" | "pending";
 
@@ -48,6 +52,7 @@ export type Order = {
   totalCount: number;
   currency: "RUB";
   totalKopecks: number;
+  paidKopecks: number;
   payer: Payer;
   invoice: InvoiceMeta;
   items: OrderItem[];
