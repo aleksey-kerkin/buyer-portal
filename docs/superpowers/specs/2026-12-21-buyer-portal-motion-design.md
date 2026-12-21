@@ -205,10 +205,13 @@ automatically only after a successful **API action**:
 - `Отметить оплату`
 - `Сбросить`
 
-Collapse lets the updated header, status, and
-recalculated total rise into the mobile viewport so
-the counter and 1000ms highlight are visible without
-scrolling.
+Collapse lets the updated header and recalculated
+total rise into the mobile viewport so the counter
+and 1000ms highlight are visible without scrolling.
+On viewports narrower than 1024px the summary card
+is placed directly under the header, ahead of the
+status card, because the vertical timeline otherwise
+pushes the total below the first screen.
 
 Stage buttons (`Заявка принята` … `Отгружено`) do
 **not** auto-collapse the bar. The reviewer can tap

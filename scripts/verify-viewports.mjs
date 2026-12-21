@@ -56,7 +56,7 @@ async function ensureDemoOpen(page) {
     const panel = document.querySelector(".demo-collapse");
     return Boolean(panel && panel.getBoundingClientRect().height > 24);
   });
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(350);
 }
 
 async function assertNoOverflow(page, label) {
@@ -110,6 +110,33 @@ async function assertAboveFoldCta(page, viewport) {
   }
 }
 
+function attachPageGuards(page, label, bucket) {
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      bucket.push(`${label} console: ${message.text()}`);
+    }
+    if (/hydrat/i.test(message.text())) {
+      bucket.push(`${label} hydration: ${message.text()}`);
+    }
+  });
+  page.on("pageerror", (error) => {
+    bucket.push(`${label} pageerror: ${error.message}`);
+  });
+}
+
+async function assertInViewport(page, locator, viewport, label) {
+  const box = await locator.boundingBox();
+  if (!box) {
+    fail(`${label} has no box`);
+  }
+  if (box.y < 0 || box.y + box.height > viewport.height + 1) {
+    fail(
+      `${label} is outside the viewport: y=${box.y} bottom=${box.y + box.height} height=${viewport.height}`,
+    );
+  }
+  return box;
+}
+
 const browser = await chromium.launch({ headless: true });
 const results = [];
 
@@ -120,9 +147,12 @@ try {
       acceptDownloads: true,
     });
     const page = await context.newPage();
+    const pageErrors = [];
+    attachPageGuards(page, viewport.name, pageErrors);
     await reset(page);
     await page.goto(BASE, { waitUntil: "networkidle" });
     await page.getByText("Кабинет покупателя").waitFor();
+    await page.waitForTimeout(450);
 
     if (viewport.width < 1024) {
       const collapsed = await page.locator("body").innerText();
@@ -192,6 +222,19 @@ try {
     await stages.getByRole("button", { name: "Подбор позиций" }).click();
     await fadeSeen;
     await page.getByText("Идёт подбор позиций у поставщиков.").waitFor();
+    await page.waitForTimeout(320);
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-stage-switch.png`,
+      fullPage: false,
+    });
+    if (viewport.width < 1024) {
+      const stillOpen = await page
+        .getByRole("button", { name: "Завершить подбор №10" })
+        .isVisible();
+      if (!stillOpen) {
+        fail(`${viewport.name} demo bar collapsed after a stage preset`);
+      }
+    }
     const headerAfterStage = await headerOffset(page);
     if (
       headerBefore === null ||
@@ -210,6 +253,11 @@ try {
       .getByText("Тройник DN160/110 45°")
       .filter({ visible: true })
       .waitFor();
+    await page.waitForTimeout(280);
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-filter-pending.png`,
+      fullPage: false,
+    });
     const pendingText = await page.locator("main").innerText();
     if (pendingText.includes("DEMO-001")) {
       fail(`${viewport.name} pending filter still shows matched SKU`);
@@ -242,8 +290,38 @@ try {
     await page.getByRole("button", { name: "Завершить подбор №10" }).click();
     await totalHighlight;
     await itemHighlight;
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-complete-highlight.png`,
+      fullPage: false,
+    });
     await page.getByText("Все 10 позиций подобраны.").waitFor();
     await page.getByText("139 246,00 ₽").waitFor();
+
+    if (viewport.width < 1024) {
+      await page.waitForFunction(() => {
+        const panel = document.querySelector(".demo-collapse");
+        return Boolean(panel && panel.getBoundingClientRect().height <= 2);
+      });
+      const collapsedTitle = await page.locator("body").innerText();
+      if (!collapsedTitle.includes("Развернуть")) {
+        fail(`${viewport.name} demo bar did not collapse after API action`);
+      }
+      await assertInViewport(
+        page,
+        page.getByTestId("order-total"),
+        viewport,
+        `${viewport.name} recalculated total`,
+      );
+      const totalText = await page.getByTestId("order-total").innerText();
+      if (!totalText.includes("139 246,00 ₽")) {
+        fail(`${viewport.name} total is not the completed amount: ${totalText}`);
+      }
+      await page.screenshot({
+        path: `${ARTIFACTS}/${viewport.name}-complete-collapsed.png`,
+        fullPage: false,
+      });
+    }
+
     const completeText = await page.locator("body").innerText();
     if (!completeText.includes("DEMO-010")) {
       fail(`${viewport.name} missing DEMO-010 after match`);
@@ -260,6 +338,12 @@ try {
     await ensureDemoOpen(page);
     await page.getByRole("button", { name: "Отметить оплату" }).click();
     await page.getByText("Оплачен", { exact: true }).first().waitFor();
+    if (viewport.width < 1024) {
+      await page.waitForFunction(() => {
+        const panel = document.querySelector(".demo-collapse");
+        return Boolean(panel && panel.getBoundingClientRect().height <= 2);
+      });
+    }
     await assertNoOverflow(page, `${viewport.name}-paid`);
 
     await ensureDemoOpen(page);
@@ -276,6 +360,10 @@ try {
       fullPage: true,
     });
 
+    if (pageErrors.length > 0) {
+      fail(pageErrors.join("\n"));
+    }
+
     results.push({
       viewport: viewport.name,
       seedMetrics,
@@ -289,6 +377,8 @@ try {
     reducedMotion: "reduce",
   });
   const reducedPage = await reduced.newPage();
+  const reducedErrors = [];
+  attachPageGuards(reducedPage, "reduced", reducedErrors);
   await reset(reducedPage);
   await reducedPage.goto(BASE, { waitUntil: "networkidle" });
   await reducedPage.getByText("Кабинет покупателя").waitFor();
@@ -302,6 +392,20 @@ try {
   });
   if (motion.marker !== "0s" || motion.panel !== "0s") {
     fail(`reduced motion still animates: ${JSON.stringify(motion)}`);
+  }
+  await reducedPage.getByRole("button", { name: "Завершить подбор №10" }).click();
+  await reducedPage.getByText("139 246,00 ₽").waitFor();
+  if (await reducedPage.locator(".update-highlight").count()) {
+    const highlightAnim = await reducedPage.evaluate(() => {
+      const node = document.querySelector(".update-highlight");
+      return node ? getComputedStyle(node).animationDuration : null;
+    });
+    if (highlightAnim && highlightAnim !== "0s") {
+      fail(`reduced motion still highlights: ${highlightAnim}`);
+    }
+  }
+  if (reducedErrors.length > 0) {
+    fail(reducedErrors.join("\n"));
   }
   await reduced.close();
 
