@@ -11,6 +11,7 @@ type FilterId = "all" | "matched" | "pending";
 type ItemListProps = {
   items: OrderItem[];
   summary: OrderSummary;
+  highlightItemId?: number | null;
 };
 
 const EMPTY_COPY: Record<FilterId, string> = {
@@ -29,7 +30,11 @@ function matchesFilter(item: OrderItem, filter: FilterId): boolean {
   return true;
 }
 
-export function ItemList({ items, summary }: ItemListProps) {
+export function ItemList({
+  items,
+  summary,
+  highlightItemId = null,
+}: ItemListProps) {
   const [filter, setFilter] = useState<FilterId>("all");
 
   const visibleItems = useMemo(
@@ -61,7 +66,7 @@ export function ItemList({ items, summary }: ItemListProps) {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-9 border px-2.5 text-xs font-medium ${
+                className={`min-h-9 border px-2.5 text-xs font-medium transition-colors duration-150 ease-out ${
                   selected
                     ? "border-accent bg-accent text-white"
                     : "border-border bg-card text-ink hover:border-accent"
@@ -96,7 +101,11 @@ export function ItemList({ items, summary }: ItemListProps) {
               </thead>
               <tbody>
                 {visibleItems.map((item) => (
-                  <ItemTableRow key={item.id} item={item} />
+                  <ItemTableRow
+                    key={item.id}
+                    item={item}
+                    highlighted={item.id === highlightItemId}
+                  />
                 ))}
               </tbody>
             </table>
@@ -107,7 +116,10 @@ export function ItemList({ items, summary }: ItemListProps) {
                 key={item.id}
                 className="border-b border-border last:border-b-0"
               >
-                <ItemCard item={item} />
+                <ItemCard
+                  item={item}
+                  highlighted={item.id === highlightItemId}
+                />
               </li>
             ))}
           </ul>
@@ -129,21 +141,40 @@ function PendingMeta() {
   );
 }
 
-function ItemTableRow({ item }: { item: OrderItem }) {
+function ItemTableRow({
+  item,
+  highlighted,
+}: {
+  item: OrderItem;
+  highlighted: boolean;
+}) {
+  const highlightClass = highlighted ? "update-highlight" : "";
+
   if (item.status === "pending") {
     return (
-      <tr className="border-b border-border last:border-b-0">
-        <td className="border-l-4 border-l-ochre bg-ochre-tint/50 px-4 py-2.5">
+      <tr
+        className={`border-b border-border last:border-b-0 ${highlightClass}`}
+        data-item-id={item.id}
+      >
+        <td
+          className={`border-l-4 border-l-ochre bg-ochre-tint/50 px-4 py-2.5 ${highlightClass}`}
+        >
           <p className="font-medium leading-snug text-ink">{item.clientName}</p>
           <PendingMeta />
         </td>
-        <td className="bg-ochre-tint/50 px-3 py-2.5 text-right tabular-nums text-ink">
+        <td
+          className={`bg-ochre-tint/50 px-3 py-2.5 text-right tabular-nums text-ink ${highlightClass}`}
+        >
           {item.quantity} {item.unit}
         </td>
-        <td className="bg-ochre-tint/50 px-3 py-2.5 text-right text-xs text-ochre">
+        <td
+          className={`bg-ochre-tint/50 px-3 py-2.5 text-right text-xs text-ochre ${highlightClass}`}
+        >
           Цена и срок уточняются
         </td>
-        <td className="bg-ochre-tint/50 px-4 py-2.5 text-right text-xs text-ochre">
+        <td
+          className={`bg-ochre-tint/50 px-4 py-2.5 text-right text-xs text-ochre ${highlightClass}`}
+        >
           Цена и срок уточняются
         </td>
       </tr>
@@ -151,8 +182,11 @@ function ItemTableRow({ item }: { item: OrderItem }) {
   }
 
   return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="px-4 py-2.5">
+    <tr
+      className={`border-b border-border last:border-b-0 ${highlightClass}`}
+      data-item-id={item.id}
+    >
+      <td className={`px-4 py-2.5 ${highlightClass}`}>
         <p className="font-medium leading-snug text-ink">{item.clientName}</p>
         {item.supplierName ? (
           <p className="mt-0.5 text-xs leading-snug text-muted">
@@ -169,15 +203,17 @@ function ItemTableRow({ item }: { item: OrderItem }) {
           <p className="mt-0.5 text-xs text-muted">{item.shippingEta}</p>
         ) : null}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-ink">
+      <td className={`px-3 py-2.5 text-right tabular-nums text-ink ${highlightClass}`}>
         {item.quantity} {item.unit}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-muted">
+      <td className={`px-3 py-2.5 text-right tabular-nums text-muted ${highlightClass}`}>
         {item.unitPriceKopecks === null
           ? null
           : formatRubles(item.unitPriceKopecks)}
       </td>
-      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-ink">
+      <td
+        className={`px-4 py-2.5 text-right font-medium tabular-nums text-ink ${highlightClass}`}
+      >
         {item.lineTotalKopecks === null
           ? null
           : formatRubles(item.lineTotalKopecks)}
@@ -186,10 +222,21 @@ function ItemTableRow({ item }: { item: OrderItem }) {
   );
 }
 
-function ItemCard({ item }: { item: OrderItem }) {
+function ItemCard({
+  item,
+  highlighted,
+}: {
+  item: OrderItem;
+  highlighted: boolean;
+}) {
+  const highlightClass = highlighted ? "update-highlight" : "";
+
   if (item.status === "pending") {
     return (
-      <article className="border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-3">
+      <article
+        className={`border-l-4 border-l-ochre bg-ochre-tint/40 px-4 py-3 ${highlightClass}`}
+        data-item-id={item.id}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium leading-snug text-ink">{item.clientName}</p>
@@ -204,7 +251,7 @@ function ItemCard({ item }: { item: OrderItem }) {
   }
 
   return (
-    <article className="px-4 py-3">
+    <article className={`px-4 py-3 ${highlightClass}`} data-item-id={item.id}>
       <p className="font-medium leading-snug text-ink">{item.clientName}</p>
       {item.supplierName ? (
         <p className="mt-1 text-xs leading-snug text-muted">

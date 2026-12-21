@@ -14,6 +14,7 @@ type SummaryInvoiceCardProps = {
   payment: OrderStatusView["payment"];
   paymentNote: string;
   invoice: InvoiceMeta;
+  highlightTotal?: boolean;
 };
 
 function paymentTone(code: OrderStatusView["payment"]["code"]): string {
@@ -32,6 +33,7 @@ export function SummaryInvoiceCard({
   payment,
   paymentNote,
   invoice,
+  highlightTotal = false,
 }: SummaryInvoiceCardProps) {
   const preliminary = summary.pendingCount > 0;
   const remainingNote = remainingItemsNote(summary.pendingCount);
@@ -48,7 +50,12 @@ export function SummaryInvoiceCard({
       ) : (
         <p className="mt-1.5 text-xs text-muted">{FINAL_TOTAL_LABEL}</p>
       )}
-      <p className="mt-1.5 text-[1.75rem] font-semibold leading-none tabular-nums tracking-tight text-ink">
+      <p
+        className={`mt-1.5 inline-block px-1 text-[1.75rem] font-semibold leading-none tabular-nums tracking-tight text-ink ${
+          highlightTotal ? "update-highlight" : ""
+        }`}
+        data-testid="order-total"
+      >
         {formatRubles(summary.totalKopecks)}
       </p>
       <p className="mt-1 text-xs text-muted">

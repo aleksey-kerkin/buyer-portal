@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SlidersIcon } from "@/components/icons";
 import { PROCESSING_LABELS } from "@/domain/status";
 import type { ProcessingStatus } from "@/domain/types";
@@ -29,7 +29,7 @@ const PRESETS: ProcessingStatus[] = [
 ];
 
 const actionClass =
-  "inline-flex min-h-8 items-center justify-center border border-border bg-card px-2 text-xs font-medium text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-8 items-center justify-center border border-border bg-card px-2 text-xs font-medium text-ink transition-colors duration-150 ease-out hover:border-accent disabled:cursor-not-allowed disabled:opacity-60";
 
 export function DemoBar({
   busy,
@@ -40,13 +40,18 @@ export function DemoBar({
 }: DemoBarProps) {
   // undefined = CSS default: collapsed below 1024px, open on desktop.
   const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined);
+  const [desktop, setDesktop] = useState(false);
 
-  const panelClass =
-    userOpen === true
-      ? "flex"
-      : userOpen === false
-        ? "hidden"
-        : "hidden lg:flex";
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setDesktop(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  const expanded = userOpen ?? desktop;
+
   const collapsedTitleClass =
     userOpen === true
       ? "hidden"
@@ -71,6 +76,8 @@ export function DemoBar({
       : userOpen === false
         ? "hidden"
         : "hidden lg:inline-flex";
+  const panelOpen =
+    userOpen === undefined ? undefined : userOpen ? "true" : "false";
 
   return (
     <section className="border-b border-border bg-demo">
@@ -86,7 +93,7 @@ export function DemoBar({
         </div>
         <button
           type="button"
-          className={`${expandButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink hover:border-accent`}
+          className={`${expandButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink transition-colors duration-150 ease-out hover:border-accent`}
           aria-expanded={false}
           onClick={() => setUserOpen(true)}
         >
@@ -94,7 +101,7 @@ export function DemoBar({
         </button>
         <button
           type="button"
-          className={`${collapseButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink hover:border-accent`}
+          className={`${collapseButtonClass} min-h-8 items-center border border-border bg-card px-2 text-xs text-ink transition-colors duration-150 ease-out hover:border-accent`}
           aria-expanded={true}
           onClick={() => setUserOpen(false)}
         >
@@ -103,85 +110,91 @@ export function DemoBar({
       </div>
 
       <div
-        className={`${panelClass} mx-auto max-w-6xl flex-col gap-2 px-4 pb-2 lg:flex-row lg:items-end lg:justify-between`}
+        className="demo-collapse mx-auto max-w-6xl"
+        data-open={panelOpen}
+        inert={!expanded}
       >
-        <div className="min-w-0">
-          <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
-            Этапы
-          </p>
-          <div
-            className="flex flex-wrap border border-border bg-card"
-            role="group"
-            aria-label="Этапы"
-          >
-            {PRESETS.map((preset) => {
-              const active = preset === processingStatus;
-              return (
+        <div className="demo-collapse-inner">
+          <div className="flex flex-col gap-2 px-4 pb-2 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0">
+              <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
+                Этапы
+              </p>
+              <div
+                className="flex flex-wrap border border-border bg-card"
+                role="group"
+                aria-label="Этапы"
+              >
+                {PRESETS.map((preset) => {
+                  const active = preset === processingStatus;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={active}
+                      onClick={() => onAction({ type: "preset", preset })}
+                      className={`min-h-8 border-r border-border px-2 text-xs font-medium transition-colors duration-150 ease-out last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+                        active
+                          ? "bg-accent text-white"
+                          : "bg-card text-ink hover:bg-canvas"
+                      }`}
+                    >
+                      {PROCESSING_LABELS[preset]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
+                Действия API
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  key={preset}
                   type="button"
+                  className={actionClass}
                   disabled={busy}
-                  aria-pressed={active}
-                  onClick={() => onAction({ type: "preset", preset })}
-                  className={`min-h-8 border-r border-border px-2 text-xs font-medium last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
-                    active
-                      ? "bg-accent text-white"
-                      : "bg-card text-ink hover:bg-canvas"
-                  }`}
+                  onClick={() => onAction({ type: "complete_pending_item" })}
                 >
-                  {PROCESSING_LABELS[preset]}
+                  Завершить подбор №10
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  className={actionClass}
+                  disabled={busy}
+                  onClick={() => onAction({ type: "mark_payment_checking" })}
+                >
+                  Проверяем оплату
+                </button>
+                <button
+                  type="button"
+                  className={actionClass}
+                  disabled={busy}
+                  onClick={() => onAction({ type: "mark_paid" })}
+                >
+                  Отметить оплату
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-8 items-center px-1.5 text-xs text-muted underline-offset-2 transition-colors duration-150 ease-out hover:text-ink hover:underline disabled:opacity-60"
+                  disabled={busy}
+                  aria-label="Сбросить к исходным данным"
+                  onClick={() => onAction({ type: "reset" })}
+                >
+                  Сбросить
+                </button>
+              </div>
+            </div>
+
+            {error ? (
+              <p className="text-xs text-ochre lg:basis-full" role="alert">
+                {error}
+              </p>
+            ) : null}
           </div>
         </div>
-
-        <div>
-          <p className="mb-1 text-[11px] font-medium tracking-wide text-muted">
-            Действия API
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              className={actionClass}
-              disabled={busy}
-              onClick={() => onAction({ type: "complete_pending_item" })}
-            >
-              Завершить подбор №10
-            </button>
-            <button
-              type="button"
-              className={actionClass}
-              disabled={busy}
-              onClick={() => onAction({ type: "mark_payment_checking" })}
-            >
-              Проверяем оплату
-            </button>
-            <button
-              type="button"
-              className={actionClass}
-              disabled={busy}
-              onClick={() => onAction({ type: "mark_paid" })}
-            >
-              Отметить оплату
-            </button>
-            <button
-              type="button"
-              className="inline-flex min-h-8 items-center px-1.5 text-xs text-muted underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
-              disabled={busy}
-              aria-label="Сбросить к исходным данным"
-              onClick={() => onAction({ type: "reset" })}
-            >
-              Сбросить
-            </button>
-          </div>
-        </div>
-
-        {error ? (
-          <p className="text-xs text-ochre lg:basis-full" role="alert">
-            {error}
-          </p>
-        ) : null}
       </div>
     </section>
   );

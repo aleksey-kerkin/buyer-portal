@@ -35,7 +35,7 @@ export function OrderTimeline({ steps }: OrderTimelineProps) {
           >
             <div className="flex flex-col items-center md:w-full md:flex-row">
               <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center border text-[11px] font-medium ${markerClass}`}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center border text-[11px] font-medium transition-colors duration-200 ease-out ${markerClass}`}
                 aria-hidden="true"
               >
                 {step.state === "complete" ? (
@@ -46,7 +46,7 @@ export function OrderTimeline({ steps }: OrderTimelineProps) {
               </span>
               {!isLast ? (
                 <span
-                  className={`mt-1 w-px flex-1 md:mt-0 md:h-px md:w-auto md:flex-1 ${
+                  className={`mt-1 w-px flex-1 transition-colors duration-200 ease-out md:mt-0 md:h-px md:w-auto md:flex-1 ${
                     step.state === "complete" ? "bg-pine" : "bg-border"
                   }`}
                   aria-hidden="true"
@@ -56,7 +56,9 @@ export function OrderTimeline({ steps }: OrderTimelineProps) {
               )}
             </div>
             <div className={`min-w-0 pb-3 md:pb-0 md:pr-2 ${isLast ? "pb-0" : ""}`}>
-              <p className={`text-xs font-medium leading-snug ${labelClass}`}>
+              <p
+                className={`text-xs font-medium leading-snug transition-colors duration-200 ease-out ${labelClass}`}
+              >
                 {step.label}
               </p>
               <p className="mt-0.5 text-[11px] text-muted">

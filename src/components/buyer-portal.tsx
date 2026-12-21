@@ -8,6 +8,7 @@ import { PayerCard } from "@/components/payer-card";
 import { StatusSummary } from "@/components/status-summary";
 import { SummaryInvoiceCard } from "@/components/summary-invoice-card";
 import type { OrderView } from "@/domain/order-view";
+import { useChangePulse } from "@/lib/use-change-pulse";
 
 const ORDER_NUMBER = "853933";
 const ORDER_URL = `/api/orders/${ORDER_NUMBER}`;
@@ -44,6 +45,23 @@ export function BuyerPortal() {
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const item10 = view?.order.items.find((item) => item.id === 10);
+  const highlightTotal = useChangePulse(
+    view ? String(view.summary.totalKopecks) : null,
+    600,
+  );
+  const highlightItem10 = useChangePulse(
+    item10
+      ? `${item10.status}:${item10.unitPriceKopecks}:${item10.lineTotalKopecks}`
+      : null,
+    600,
+  );
+  const fadeGuidance = useChangePulse(
+    view
+      ? `${view.status.processing.code}:${view.status.payment.code}`
+      : null,
+    150,
+  );
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -150,7 +168,11 @@ export function BuyerPortal() {
 
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
           <div className="order-1">
-            <StatusSummary status={view.status} timeline={view.timeline} />
+            <StatusSummary
+              status={view.status}
+              timeline={view.timeline}
+              fadeGuidance={fadeGuidance}
+            />
           </div>
 
           <aside className="order-2 flex flex-col gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -160,6 +182,7 @@ export function BuyerPortal() {
               payment={view.status.payment}
               paymentNote={view.status.paymentNote}
               invoice={view.order.invoice}
+              highlightTotal={highlightTotal}
             />
             <div className="hidden lg:block">
               <PayerCard payer={view.order.payer} />
@@ -167,7 +190,11 @@ export function BuyerPortal() {
           </aside>
 
           <div className="order-3 lg:col-start-1">
-            <ItemList items={view.order.items} summary={view.summary} />
+            <ItemList
+              items={view.order.items}
+              summary={view.summary}
+              highlightItemId={highlightItem10 ? 10 : null}
+            />
           </div>
 
           <div className="order-4 lg:hidden">

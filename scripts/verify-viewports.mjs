@@ -52,6 +52,11 @@ async function ensureDemoOpen(page) {
     await expand.click();
   }
   await page.getByRole("button", { name: "Завершить подбор №10" }).waitFor();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector(".demo-collapse");
+    return Boolean(panel && panel.getBoundingClientRect().height > 24);
+  });
+  await page.waitForTimeout(250);
 }
 
 async function assertNoOverflow(page, label) {
@@ -77,6 +82,16 @@ async function assertNeedles(page, needles, label) {
   if (/(^|[^\d,])0 ₽/.test(text) || /(^|[^\d])0,00 ₽/.test(text)) {
     fail(`${label} rendered a zero price`);
   }
+}
+
+async function headerOffset(page) {
+  return page.evaluate(() => {
+    const header = document.querySelector("header");
+    if (!header) {
+      return null;
+    }
+    return header.getBoundingClientRect().top + window.scrollY;
+  });
 }
 
 async function assertAboveFoldCta(page, viewport) {
@@ -114,9 +129,19 @@ try {
       if (!collapsed.includes("Демо-режим · Подобрано частично · Развернуть")) {
         fail(`${viewport.name} demo bar is not collapsed by default`);
       }
-      if (collapsed.includes("Завершить подбор №10")) {
-        fail(`${viewport.name} demo actions visible while collapsed`);
+      const panelBox = await page.locator(".demo-collapse").boundingBox();
+      if (!panelBox || panelBox.height > 2) {
+        fail(
+          `${viewport.name} demo panel is not collapsed: height=${panelBox?.height}`,
+        );
       }
+    }
+
+    if (await page.locator(".update-highlight").count()) {
+      fail(`${viewport.name} highlighted content on initial load`);
+    }
+    if (await page.locator(".status-guidance-fade").count()) {
+      fail(`${viewport.name} status fade on initial load`);
     }
 
     await assertNoOverflow(page, `${viewport.name}-default`);
@@ -161,9 +186,20 @@ try {
       fullPage: false,
     });
 
+    const headerBefore = await headerOffset(page);
     const stages = page.getByRole("group", { name: "Этапы" });
+    const fadeSeen = page.locator(".status-guidance-fade").waitFor();
     await stages.getByRole("button", { name: "Подбор позиций" }).click();
+    await fadeSeen;
     await page.getByText("Идёт подбор позиций у поставщиков.").waitFor();
+    const headerAfterStage = await headerOffset(page);
+    if (
+      headerBefore === null ||
+      headerAfterStage === null ||
+      Math.abs(headerAfterStage - headerBefore) > 1
+    ) {
+      fail(`${viewport.name} header shifted after stage switch`);
+    }
     await ensureDemoOpen(page);
     await stages.getByRole("button", { name: "Подобрано частично" }).click();
     await page.getByText("Подобрано 9 из 10 позиций.").waitFor();
@@ -196,7 +232,16 @@ try {
     }
 
     await ensureDemoOpen(page);
+    const totalHighlight = page
+      .locator("[data-testid='order-total'].update-highlight")
+      .waitFor();
+    const itemHighlight = page
+      .locator("[data-item-id='10'].update-highlight")
+      .filter({ visible: true })
+      .waitFor();
     await page.getByRole("button", { name: "Завершить подбор №10" }).click();
+    await totalHighlight;
+    await itemHighlight;
     await page.getByText("Все 10 позиций подобраны.").waitFor();
     await page.getByText("139 246,00 ₽").waitFor();
     const completeText = await page.locator("body").innerText();
@@ -238,6 +283,27 @@ try {
     });
     await context.close();
   }
+
+  const reduced = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  const reducedPage = await reduced.newPage();
+  await reset(reducedPage);
+  await reducedPage.goto(BASE, { waitUntil: "networkidle" });
+  await reducedPage.getByText("Кабинет покупателя").waitFor();
+  const motion = await reducedPage.evaluate(() => {
+    const marker = document.querySelector("ol[aria-label] span");
+    const panel = document.querySelector(".demo-collapse");
+    return {
+      marker: marker ? getComputedStyle(marker).transitionDuration : null,
+      panel: panel ? getComputedStyle(panel).transitionDuration : null,
+    };
+  });
+  if (motion.marker !== "0s" || motion.panel !== "0s") {
+    fail(`reduced motion still animates: ${JSON.stringify(motion)}`);
+  }
+  await reduced.close();
 
   writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
   console.log(JSON.stringify({ ok: true, results }, null, 2));
