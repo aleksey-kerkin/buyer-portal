@@ -4,8 +4,13 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { SlidersIcon } from "@/components/icons";
 import { PROCESSING_LABELS } from "@/domain/status";
-import type { ProcessingStatus } from "@/domain/types";
-import { shouldAutoCollapseDemoBar } from "@/lib/demo-bar";
+import type { PaymentStatus, ProcessingStatus } from "@/domain/types";
+import {
+  canCompletePendingItem,
+  canMarkPaid,
+  canMarkPaymentChecking,
+  shouldAutoCollapseDemoBar,
+} from "@/lib/demo-bar";
 import { MOTION_DURATION, tween } from "@/lib/motion";
 
 export type DemoAction =
@@ -19,6 +24,7 @@ type DemoBarProps = {
   busy: boolean;
   error: string | null;
   processingStatus: ProcessingStatus;
+  paymentStatus: PaymentStatus;
   processingLabel: string;
   onAction: (action: DemoAction) => Promise<boolean>;
 };
@@ -38,6 +44,7 @@ export function DemoBar({
   busy,
   error,
   processingStatus,
+  paymentStatus,
   processingLabel,
   onAction,
 }: DemoBarProps) {
@@ -55,6 +62,9 @@ export function DemoBar({
   }, []);
 
   const expanded = userOpen ?? desktop;
+  const completeEnabled = canCompletePendingItem(processingStatus);
+  const checkingEnabled = canMarkPaymentChecking(paymentStatus);
+  const paidEnabled = canMarkPaid(paymentStatus);
 
   const collapsedTitleClass =
     userOpen === true
@@ -103,7 +113,7 @@ export function DemoBar({
           <SlidersIcon className="h-4 w-4 text-muted" />
           <h2 className="text-xs font-semibold leading-snug tracking-wide text-ink">
             <span className={collapsedTitleClass}>
-              Демо-режим · {processingLabel} · Развернуть
+              Демо-режим · {processingLabel}
             </span>
             <span className={openTitleClass}>Демо-режим для проверки</span>
           </h2>
@@ -138,12 +148,13 @@ export function DemoBar({
                 Этапы
               </p>
               <div
-                className="flex flex-wrap border border-border bg-card"
+                className="grid grid-cols-2 gap-1 lg:flex lg:flex-wrap lg:gap-0 lg:border lg:border-border lg:bg-card"
                 role="group"
                 aria-label="Этапы"
               >
-                {PRESETS.map((preset) => {
+                {PRESETS.map((preset, index) => {
                   const active = preset === processingStatus;
+                  const last = index === PRESETS.length - 1;
                   return (
                     <button
                       key={preset}
@@ -151,7 +162,9 @@ export function DemoBar({
                       disabled={busy}
                       aria-pressed={active}
                       onClick={() => void runAction({ type: "preset", preset })}
-                      className={`relative min-h-8 border-r border-border px-2 text-xs font-medium last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      className={`relative min-h-8 border border-border px-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60 lg:border-0 lg:border-r lg:last:border-r-0 ${
+                        last ? "col-span-2 lg:col-span-1" : ""
+                      } ${
                         active
                           ? "text-white"
                           : "bg-card text-ink hover:bg-canvas"
@@ -185,7 +198,13 @@ export function DemoBar({
                 <button
                   type="button"
                   className={actionClass}
-                  disabled={busy}
+                  disabled={busy || !completeEnabled}
+                  aria-disabled={busy || !completeEnabled}
+                  title={
+                    completeEnabled
+                      ? undefined
+                      : "Доступно, когда позиция №10 ещё в подборе"
+                  }
                   onClick={() =>
                     void runAction({ type: "complete_pending_item" })
                   }
@@ -195,7 +214,13 @@ export function DemoBar({
                 <button
                   type="button"
                   className={actionClass}
-                  disabled={busy}
+                  disabled={busy || !checkingEnabled}
+                  aria-disabled={busy || !checkingEnabled}
+                  title={
+                    checkingEnabled
+                      ? undefined
+                      : "Оплата уже проверяется или получена"
+                  }
                   onClick={() =>
                     void runAction({ type: "mark_payment_checking" })
                   }
@@ -205,7 +230,9 @@ export function DemoBar({
                 <button
                   type="button"
                   className={actionClass}
-                  disabled={busy}
+                  disabled={busy || !paidEnabled}
+                  aria-disabled={busy || !paidEnabled}
+                  title={paidEnabled ? undefined : "Оплата уже отмечена"}
                   onClick={() => void runAction({ type: "mark_paid" })}
                 >
                   Отметить оплату

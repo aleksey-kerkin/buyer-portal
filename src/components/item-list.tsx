@@ -207,14 +207,14 @@ function ItemTableRow({
           {item.quantity} {item.unit}
         </td>
         <td
-          className={`bg-ochre-tint/50 px-3 py-2.5 text-right text-xs text-ochre ${highlightClass}`}
+          className={`bg-ochre-tint/50 px-3 py-2.5 text-right tabular-nums text-muted ${highlightClass}`}
         >
-          Цена и срок уточняются
+          —
         </td>
         <td
-          className={`bg-ochre-tint/50 px-4 py-2.5 text-right text-xs text-ochre ${highlightClass}`}
+          className={`bg-ochre-tint/50 px-4 py-2.5 text-right tabular-nums text-muted ${highlightClass}`}
         >
-          Цена и срок уточняются
+          —
         </td>
       </motion.tr>
     );

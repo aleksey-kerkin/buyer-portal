@@ -95,6 +95,12 @@ const READY_COMPLETE_ACTION: Record<PaymentStatus, string> = {
   paid: "Оплата получена. Ожидайте комплектацию и отгрузку.",
 };
 
+const READY_COMPLETE_NEXT: Record<PaymentStatus, string> = {
+  unpaid: "После оплаты заказ можно комплектовать к отгрузке.",
+  checking: "После подтверждения оплаты начнём комплектацию к отгрузке.",
+  paid: "Передаём заказ на комплектацию и отгрузку.",
+};
+
 function buildSummary(order: Order): OrderSummary {
   const matchedCount = order.items.filter(
     (item) => item.status === "matched",
@@ -118,6 +124,10 @@ function buildStatus(order: Order): OrderStatusView {
     order.processingStatus === "ready_complete"
       ? READY_COMPLETE_ACTION[order.paymentStatus]
       : copy.action;
+  const next =
+    order.processingStatus === "ready_complete"
+      ? READY_COMPLETE_NEXT[order.paymentStatus]
+      : copy.next;
 
   return {
     processing: {
@@ -130,7 +140,7 @@ function buildStatus(order: Order): OrderStatusView {
     },
     now: copy.now,
     done: copy.done,
-    next: copy.next,
+    next,
     action,
     paymentNote: PAYMENT_NOTES[order.paymentStatus],
     buyerActionRequired:

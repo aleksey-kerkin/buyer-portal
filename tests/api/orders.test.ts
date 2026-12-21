@@ -166,6 +166,35 @@ describe("order API routes", () => {
     });
   });
 
+  it("PATCH mark_payment_checking after paid still returns 409", async () => {
+    await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+
+    const response = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_payment_checking" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(409);
+    expect(body).toEqual({
+      error: {
+        code: "CONFLICT",
+        message: "Действие сейчас недоступно.",
+      },
+    });
+  });
+
   it("PATCH set_lifecycle applies each processing preset", async () => {
     const presets = [
       "received",

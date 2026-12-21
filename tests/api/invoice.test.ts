@@ -33,6 +33,9 @@ describe("invoice API route", () => {
       "application/pdf",
     );
     expect(response.headers.get("Content-Disposition")).toBe("inline");
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store",
+    );
     expect(magic).toBe("%PDF");
   });
 
@@ -50,6 +53,9 @@ describe("invoice API route", () => {
     );
     expect(response.headers.get("Content-Disposition")).toBe(
       'attachment; filename="invoice-DEMO-853933.pdf"',
+    );
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store",
     );
   });
 

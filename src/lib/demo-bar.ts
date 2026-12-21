@@ -1,3 +1,5 @@
+import type { PaymentStatus, ProcessingStatus } from "@/domain/types";
+
 export type DemoActionType =
   | "preset"
   | "complete_pending_item"
@@ -26,4 +28,20 @@ export function shouldAutoCollapseDemoBar(input: {
     input.succeeded &&
     isApiDemoAction(input.actionType)
   );
+}
+
+export function canCompletePendingItem(
+  processingStatus: ProcessingStatus,
+): boolean {
+  return processingStatus === "ready_partial";
+}
+
+export function canMarkPaymentChecking(
+  paymentStatus: PaymentStatus,
+): boolean {
+  return paymentStatus === "unpaid";
+}
+
+export function canMarkPaid(paymentStatus: PaymentStatus): boolean {
+  return paymentStatus !== "paid";
 }

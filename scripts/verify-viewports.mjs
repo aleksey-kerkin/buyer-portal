@@ -122,6 +122,13 @@ function attachPageGuards(page, label, bucket) {
   page.on("pageerror", (error) => {
     bucket.push(`${label} pageerror: ${error.message}`);
   });
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      bucket.push(
+        `${label} failed request: ${response.status()} ${response.url()}`,
+      );
+    }
+  });
 }
 
 async function assertInViewport(page, locator, viewport, label) {
@@ -156,8 +163,11 @@ try {
 
     if (viewport.width < 1024) {
       const collapsed = await page.locator("body").innerText();
-      if (!collapsed.includes("Демо-режим · Подобрано частично · Развернуть")) {
+      if (!collapsed.includes("Демо-режим · Подобрано частично")) {
         fail(`${viewport.name} demo bar is not collapsed by default`);
+      }
+      if (collapsed.includes("Подобрано частично · Развернуть")) {
+        fail(`${viewport.name} collapsed demo bar still duplicates Развернуть`);
       }
       const panelBox = await page.locator(".demo-collapse").boundingBox();
       if (!panelBox || panelBox.height > 2) {
@@ -244,9 +254,27 @@ try {
       fail(`${viewport.name} header shifted after stage switch`);
     }
     await ensureDemoOpen(page);
+    const completeOnMatching = page.getByRole("button", {
+      name: "Завершить подбор №10",
+    });
+    if (!(await completeOnMatching.isDisabled())) {
+      fail(`${viewport.name} complete item stayed enabled on matching`);
+    }
+    if (await page.getByRole("link", { name: "Скачать счёт PDF" }).count()) {
+      fail(`${viewport.name} PDF download stayed active with 0 matches`);
+    }
+    await page.getByText("Счёт сформируется после подбора позиций").waitFor();
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-matching-disabled.png`,
+      fullPage: false,
+    });
+
     await stages.getByRole("button", { name: "Подобрано частично" }).click();
     await page.getByText("Подобрано 9 из 10 позиций.").waitFor();
     await page.getByText("131 786,00 ₽").waitFor();
+    if (await completeOnMatching.isDisabled()) {
+      fail(`${viewport.name} complete item stayed disabled on ready_partial`);
+    }
 
     await page.getByRole("tab", { name: "В подборе 1" }).click();
     await page
@@ -344,6 +372,35 @@ try {
         return Boolean(panel && panel.getBoundingClientRect().height <= 2);
       });
     }
+    await ensureDemoOpen(page);
+    await page
+      .getByText("Передаём заказ на комплектацию и отгрузку.")
+      .waitFor();
+    await page
+      .getByText("Оплата получена. Ожидайте комплектацию и отгрузку.")
+      .waitFor();
+    const paidText = await page.locator("body").innerText();
+    if (
+      paidText.includes("После оплаты заказ можно комплектовать к отгрузке.")
+    ) {
+      fail(`${viewport.name} paid ready_complete still asks for payment`);
+    }
+    if (
+      !(await page
+        .getByRole("button", { name: "Проверяем оплату" })
+        .isDisabled())
+    ) {
+      fail(`${viewport.name} checking payment stayed enabled after paid`);
+    }
+    if (
+      !(await page.getByRole("button", { name: "Отметить оплату" }).isDisabled())
+    ) {
+      fail(`${viewport.name} mark paid stayed enabled after paid`);
+    }
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-ready-complete-paid.png`,
+      fullPage: false,
+    });
     await assertNoOverflow(page, `${viewport.name}-paid`);
 
     await ensureDemoOpen(page);
@@ -409,8 +466,20 @@ try {
   }
   await reduced.close();
 
+  const invoiceResponse = await fetch(`${BASE}/api/orders/853933/invoice`);
+  const cacheControl = invoiceResponse.headers.get("cache-control");
+  if (cacheControl !== "private, no-store") {
+    fail(`invoice Cache-Control was ${cacheControl}`);
+  }
+  const downloadResponse = await fetch(
+    `${BASE}/api/orders/853933/invoice?download=1`,
+  );
+  if (downloadResponse.headers.get("cache-control") !== "private, no-store") {
+    fail("download invoice Cache-Control missing private, no-store");
+  }
+
   writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
-  console.log(JSON.stringify({ ok: true, results }, null, 2));
+  console.log(JSON.stringify({ ok: true, results, cacheControl }, null, 2));
 } finally {
   await browser.close();
 }
