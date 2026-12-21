@@ -7,7 +7,7 @@ import {
   type PDFFont,
   type PDFPage,
 } from "pdf-lib";
-import { formatRubles } from "@/domain/money";
+import { formatRubles, remainingKopecks } from "@/domain/money";
 import type { Order, OrderItem } from "@/domain/types";
 
 const PAGE_WIDTH = 595.28;
@@ -110,6 +110,20 @@ function matchedItems(order: Order): OrderItem[] {
 
 function pendingItems(order: Order): OrderItem[] {
   return order.items.filter((item) => item.status === "pending");
+}
+
+export function invoiceSurchargeLines(order: Order): string[] {
+  const remaining = remainingKopecks(
+    order.totalKopecks,
+    order.paidKopecks ?? 0,
+  );
+  if ((order.paidKopecks ?? 0) > 0 && remaining > 0) {
+    return [
+      `Оплачено: ${formatRubles(order.paidKopecks)}`,
+      `К доплате: ${formatRubles(remaining)} без НДС`,
+    ];
+  }
+  return [];
 }
 
 function pendingNote(order: Order): string | null {
@@ -392,6 +406,13 @@ class InvoicePainter {
         lineGap: 10,
       },
     );
+    for (const line of invoiceSurchargeLines(order)) {
+      this.drawText(line, {
+        size: 10,
+        font: this.fonts.semiBold,
+        lineGap: 4,
+      });
+    }
   }
 
   private drawPendingNote(order: Order): void {

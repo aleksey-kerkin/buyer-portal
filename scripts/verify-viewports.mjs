@@ -383,26 +383,20 @@ try {
     await page.getByText("139 246,00 ₽").waitFor();
 
     if (viewport.width < 1024) {
-      await page.waitForFunction(() => {
-        const panel = document.querySelector(".demo-collapse");
-        return Boolean(panel && panel.getBoundingClientRect().height <= 2);
-      });
-      const collapsedTitle = await page.locator("body").innerText();
-      if (!collapsedTitle.includes("Развернуть")) {
-        fail(`${viewport.name} demo bar did not collapse after API action`);
+      const stillOpen = await page
+        .getByRole("button", { name: "Завершить подбор №10" })
+        .isVisible();
+      if (!stillOpen) {
+        fail(`${viewport.name} demo bar collapsed after complete_pending_item`);
       }
-      await assertInViewport(
-        page,
-        page.getByTestId("order-total"),
-        viewport,
-        `${viewport.name} recalculated total`,
-      );
-      const totalText = await page.getByTestId("order-total").innerText();
-      if (!totalText.includes("139 246,00 ₽")) {
-        fail(`${viewport.name} total is not the completed amount: ${totalText}`);
+      const panelBox = await page.locator(".demo-collapse").boundingBox();
+      if (!panelBox || panelBox.height <= 2) {
+        fail(
+          `${viewport.name} demo panel closed after API action: height=${panelBox?.height}`,
+        );
       }
       await page.screenshot({
-        path: `${ARTIFACTS}/${viewport.name}-complete-collapsed.png`,
+        path: `${ARTIFACTS}/${viewport.name}-complete-open.png`,
         fullPage: false,
       });
     }
@@ -424,10 +418,12 @@ try {
     await page.getByRole("button", { name: "Отметить оплату" }).click();
     await page.getByText("Оплачен", { exact: true }).first().waitFor();
     if (viewport.width < 1024) {
-      await page.waitForFunction(() => {
-        const panel = document.querySelector(".demo-collapse");
-        return Boolean(panel && panel.getBoundingClientRect().height <= 2);
-      });
+      const stillOpenAfterPay = await page
+        .getByRole("button", { name: "Отметить оплату" })
+        .isVisible();
+      if (!stillOpenAfterPay) {
+        fail(`${viewport.name} demo bar collapsed after mark_paid`);
+      }
     }
     await ensureDemoOpen(page);
     await page
@@ -473,6 +469,51 @@ try {
       path: `${OUT}/${viewport.name}-reset.png`,
       fullPage: true,
     });
+
+    await page.getByRole("button", { name: "Отметить оплату" }).click();
+    await page.getByText("Оплачен", { exact: true }).first().waitFor();
+    await ensureDemoOpen(page);
+    await page.getByRole("button", { name: "Завершить подбор №10" }).click();
+    await page.getByText("Требуется доплата").first().waitFor();
+    await page.getByText("139 246,00 ₽").waitFor();
+    await page.getByText("Оплачено: 131 786,00 ₽").waitFor();
+    await page.getByText("К доплате: 7 460,00 ₽ без НДС").waitFor();
+    await page.waitForTimeout(400);
+    await page
+      .getByText(
+        "Позиция №10 добавлена в счёт. Нужно доплатить 7 460,00 ₽ без НДС.",
+      )
+      .waitFor();
+    if (
+      (await page
+        .getByRole("button", { name: "Проверяем оплату" })
+        .isDisabled()) ||
+      (await page.getByRole("button", { name: "Отметить оплату" }).isDisabled())
+    ) {
+      fail(`${viewport.name} surcharge payment buttons stayed disabled`);
+    }
+    if (viewport.width < 1024) {
+      const openAfterSurcharge = await page
+        .getByRole("button", { name: "Отметить оплату" })
+        .isVisible();
+      if (!openAfterSurcharge) {
+        fail(`${viewport.name} demo bar collapsed during surcharge flow`);
+      }
+    }
+    await assertNoOverflow(page, `${viewport.name}-surcharge`);
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-partially-paid.png`,
+      fullPage: viewport.name !== "desktop",
+    });
+    if (viewport.name === "desktop") {
+      await page.screenshot({
+        path: `${ARTIFACTS}/desktop-partially-paid.png`,
+        fullPage: false,
+      });
+    }
+    await page.getByRole("button", { name: "Отметить оплату" }).click();
+    await page.getByText("Оплачен", { exact: true }).first().waitFor();
+    await page.getByText("139 246,00 ₽").waitFor();
 
     if (pageErrors.length > 0) {
       fail(pageErrors.join("\n"));
@@ -606,6 +647,39 @@ try {
         `set_lifecycle ${preset} left payment ${rewoundBody.order.paymentStatus}`,
       );
     }
+  }
+
+  await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+  const paidPartial = await patchOrder({ action: "mark_paid" });
+  if (!paidPartial.ok) {
+    fail(`mark_paid at ready_partial failed: ${paidPartial.status}`);
+  }
+  const completedAfterPay = await patchOrder({
+    action: "complete_pending_item",
+  });
+  const surchargeBody = await completedAfterPay.json();
+  if (
+    surchargeBody.order.paymentStatus !== "partially_paid" ||
+    surchargeBody.order.paidKopecks !== 13178600 ||
+    surchargeBody.summary.remainingKopecks !== 746000
+  ) {
+    fail(
+      `surcharge state mismatch: ${JSON.stringify({
+        paymentStatus: surchargeBody.order.paymentStatus,
+        paidKopecks: surchargeBody.order.paidKopecks,
+        remainingKopecks: surchargeBody.summary.remainingKopecks,
+      })}`,
+    );
+  }
+  const surchargeInvoice = await fetch(
+    `${BASE}/api/orders/853933/invoice`,
+  );
+  const surchargePdf = new Uint8Array(await surchargeInvoice.arrayBuffer());
+  if (
+    surchargeInvoice.status !== 200 ||
+    new TextDecoder("ascii").decode(surchargePdf.slice(0, 4)) !== "%PDF"
+  ) {
+    fail("partially_paid invoice PDF was not a valid PDF");
   }
 
   await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });

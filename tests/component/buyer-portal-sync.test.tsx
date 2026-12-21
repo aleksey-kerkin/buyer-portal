@@ -63,6 +63,7 @@ function matchingView() {
 function paidView() {
   const order = loadSeedOrder();
   order.paymentStatus = "paid";
+  order.paidKopecks = order.totalKopecks;
   return buildOrderView(order);
 }
 

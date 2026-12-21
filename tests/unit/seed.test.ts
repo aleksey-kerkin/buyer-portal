@@ -15,6 +15,7 @@ describe("order seed", () => {
       processedCount: number;
       totalCount: number;
       totalKopecks: number;
+      paidKopecks: number;
       invoice: { url: string };
       items: Array<{ id: number; status: string }>;
     };
@@ -25,6 +26,7 @@ describe("order seed", () => {
     expect(order.processedCount).toBe(9);
     expect(order.totalCount).toBe(10);
     expect(order.totalKopecks).toBe(13178600);
+    expect(order.paidKopecks).toBe(0);
     expect(order.items).toHaveLength(10);
     expect(
       order.items.filter((item) => item.status === "matched"),

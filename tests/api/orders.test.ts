@@ -264,6 +264,120 @@ describe("order API routes", () => {
     expect(body.status.payment.code).toBe("paid");
   });
 
+  it("PATCH pay then complete item 10 returns partially_paid surcharge", async () => {
+    await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+
+    const response = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "complete_pending_item" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    const body = (await readJson(response)) as {
+      order: {
+        paymentStatus: string;
+        paidKopecks: number;
+        totalKopecks: number;
+      };
+      summary: { remainingKopecks: number; paidKopecks: number };
+      status: { payment: { code: string; label: string } };
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.order.paymentStatus).toBe("partially_paid");
+    expect(body.order.paidKopecks).toBe(13178600);
+    expect(body.order.totalKopecks).toBe(13924600);
+    expect(body.summary.paidKopecks).toBe(13178600);
+    expect(body.summary.remainingKopecks).toBe(746000);
+    expect(body.status.payment.label).toBe("Требуется доплата");
+
+    const checking = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_payment_checking" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    expect(checking.status).toBe(200);
+
+    const paid = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    const paidBody = (await readJson(paid)) as {
+      order: { paymentStatus: string; paidKopecks: number };
+      summary: { remainingKopecks: number };
+    };
+    expect(paid.status).toBe(200);
+    expect(paidBody.order.paymentStatus).toBe("paid");
+    expect(paidBody.order.paidKopecks).toBe(13924600);
+    expect(paidBody.summary.remainingKopecks).toBe(0);
+
+    const repeat = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    expect(repeat.status).toBe(409);
+  });
+
+  it("PATCH paid 10/10 back to ready_partial clamps paidKopecks", async () => {
+    await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "complete_pending_item" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+
+    const response = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "set_lifecycle", preset: "ready_partial" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    const body = (await readJson(response)) as {
+      order: {
+        paymentStatus: string;
+        paidKopecks: number;
+        totalKopecks: number;
+      };
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.order.totalKopecks).toBe(13178600);
+    expect(body.order.paidKopecks).toBe(13178600);
+    expect(body.order.paymentStatus).toBe("paid");
+  });
+
   it("PATCH mark_paid twice returns 409 CONFLICT", async () => {
     await PATCH(
       jsonRequest(
@@ -356,6 +470,7 @@ describe("order API routes", () => {
         order: {
           processingStatus: string;
           paymentStatus: string;
+          paidKopecks: number;
           processedCount: number;
         };
         summary: { totalKopecks: number };
@@ -364,6 +479,7 @@ describe("order API routes", () => {
       expect(response.status).toBe(200);
       expect(body.order.processingStatus).toBe(preset);
       expect(body.order.paymentStatus).toBe("unpaid");
+      expect(body.order.paidKopecks).toBe(0);
       expect(body.order.processedCount).toBe(0);
       expect(body.summary.totalKopecks).toBe(0);
     }
@@ -410,6 +526,7 @@ describe("order API routes", () => {
       order: {
         processingStatus: string;
         paymentStatus: string;
+        paidKopecks: number;
         invoice: { url: string };
         items: Array<{ id: number; status: string }>;
       };
@@ -420,6 +537,7 @@ describe("order API routes", () => {
     expect(body.summary.totalKopecks).toBe(13178600);
     expect(body.order.processingStatus).toBe("ready_partial");
     expect(body.order.paymentStatus).toBe("unpaid");
+    expect(body.order.paidKopecks).toBe(0);
     expect(body.order.invoice.url).toBe(
       "/api/orders/853933/invoice",
     );

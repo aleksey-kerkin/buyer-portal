@@ -1,3 +1,4 @@
+import { formatRubles, remainingKopecks } from "@/domain/money";
 import {
   buildTimeline,
   PAYMENT_LABELS,
@@ -14,6 +15,8 @@ export type OrderSummary = {
   totalCount: number;
   isTotalPreliminary: boolean;
   totalKopecks: number;
+  paidKopecks: number;
+  remainingKopecks: number;
 };
 
 export type OrderStatusView = {
@@ -85,6 +88,7 @@ const PROCESSING_COPY: Record<ProcessingStatus, StatusCopy> = {
 const PAYMENT_NOTES: Record<PaymentStatus, string> = {
   unpaid: "Оплата ещё не поступила.",
   checking: "Мы проверяем поступление оплаты.",
+  partially_paid: "Часть суммы уже оплачена. Требуется доплата.",
   paid: "Оплата получена.",
 };
 
@@ -92,14 +96,22 @@ const READY_COMPLETE_ACTION: Record<PaymentStatus, string> = {
   unpaid:
     "Проверьте счёт и реквизиты. Если оплата ещё не отправлена, её нужно выполнить.",
   checking: "Дождитесь окончания проверки оплаты.",
+  partially_paid: "Доплатите оставшуюся сумму по обновлённому счёту.",
   paid: "Оплата получена. Ожидайте комплектацию и отгрузку.",
 };
 
-const READY_COMPLETE_NEXT: Record<PaymentStatus, string> = {
+const READY_COMPLETE_NEXT: Record<
+  Exclude<PaymentStatus, "partially_paid">,
+  string
+> = {
   unpaid: "После оплаты заказ можно комплектовать к отгрузке.",
   checking: "После подтверждения оплаты начнём комплектацию к отгрузке.",
   paid: "Передаём заказ на комплектацию и отгрузку.",
 };
+
+function surchargeNextCopy(remaining: number): string {
+  return `Позиция №10 добавлена в счёт. Нужно доплатить ${formatRubles(remaining)} без НДС.`;
+}
 
 function buildSummary(order: Order): OrderSummary {
   const matchedCount = order.items.filter(
@@ -115,17 +127,30 @@ function buildSummary(order: Order): OrderSummary {
     totalCount: order.totalCount,
     isTotalPreliminary: pendingCount > 0,
     totalKopecks: order.totalKopecks,
+    paidKopecks: order.paidKopecks,
+    remainingKopecks: remainingKopecks(
+      order.totalKopecks,
+      order.paidKopecks,
+    ),
   };
 }
 
 function buildStatus(order: Order): OrderStatusView {
   const copy = PROCESSING_COPY[order.processingStatus];
-  const action =
-    order.processingStatus === "ready_complete"
+  const remaining = remainingKopecks(
+    order.totalKopecks,
+    order.paidKopecks,
+  );
+  const surchargeDue = order.paymentStatus === "partially_paid";
+  const action = surchargeDue
+    ? READY_COMPLETE_ACTION.partially_paid
+    : order.processingStatus === "ready_complete"
       ? READY_COMPLETE_ACTION[order.paymentStatus]
       : copy.action;
-  const next =
-    order.processingStatus === "ready_complete"
+  const next = surchargeDue
+    ? surchargeNextCopy(remaining)
+    : order.processingStatus === "ready_complete" &&
+        order.paymentStatus !== "partially_paid"
       ? READY_COMPLETE_NEXT[order.paymentStatus]
       : copy.next;
 
@@ -144,8 +169,9 @@ function buildStatus(order: Order): OrderStatusView {
     action,
     paymentNote: PAYMENT_NOTES[order.paymentStatus],
     buyerActionRequired:
-      order.processingStatus === "ready_complete" &&
-      order.paymentStatus === "unpaid",
+      surchargeDue ||
+      (order.processingStatus === "ready_complete" &&
+        order.paymentStatus === "unpaid"),
   };
 }
 

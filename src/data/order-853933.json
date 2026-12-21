@@ -6,6 +6,7 @@
   "totalCount": 10,
   "currency": "RUB",
   "totalKopecks": 13178600,
+  "paidKopecks": 0,
   "payer": {
     "name": "ООО Учебный покупатель",
     "inn": "0000000000",
