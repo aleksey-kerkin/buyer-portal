@@ -22,7 +22,9 @@ export async function GET(
   try {
     const { number } = await context.params;
     const view = await createOrderService().getOrderView(number);
-    return NextResponse.json(view);
+    return NextResponse.json(view, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     return mapRouteError(error);
   }

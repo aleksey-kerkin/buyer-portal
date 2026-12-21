@@ -78,6 +78,7 @@ function applyLifecyclePreset(
     order.items = seed.items.map((item) =>
       clearItemMatch(structuredClone(item)),
     );
+    order.paymentStatus = "unpaid";
     return;
   }
 
@@ -118,7 +119,7 @@ export class OrderService {
         this.markPaymentChecking(order);
         break;
       case "mark_paid":
-        order.paymentStatus = "paid";
+        this.markPaid(order);
         break;
     }
 
@@ -155,10 +156,25 @@ export class OrderService {
     }
   }
 
+  private assertInvoiceReady(order: Order): void {
+    if (order.processedCount <= 0) {
+      throw new OrderConflictError();
+    }
+  }
+
   private markPaymentChecking(order: Order): void {
+    this.assertInvoiceReady(order);
     if (order.paymentStatus === "paid") {
       throw new OrderConflictError();
     }
     order.paymentStatus = "checking";
+  }
+
+  private markPaid(order: Order): void {
+    this.assertInvoiceReady(order);
+    if (order.paymentStatus === "paid") {
+      throw new OrderConflictError();
+    }
+    order.paymentStatus = "paid";
   }
 }

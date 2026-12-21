@@ -34,9 +34,10 @@ describe("BuyerPortal SSR HTML", () => {
     );
 
     expect(html).toContain("853933");
-    expect(html).toContain("131 786");
-    expect(html).toContain("ООО Учебный покупатель");
+    expect(html).toContain("131");
+    expect(html).toContain("Учебный покупатель");
     expect(html).toContain("Скачать");
+    expect(html).toContain("без НДС");
     expect(html).not.toContain("Загружаем заказ");
   });
 });

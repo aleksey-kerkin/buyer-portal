@@ -96,7 +96,7 @@ describe("order service", () => {
     ).rejects.toBeInstanceOf(OrderConflictError);
   });
 
-  it("zeros matches and total on received while keeping payment", async () => {
+  it("zeros matches and total on received and resets payment", async () => {
     const service = createService();
     await service.patchOrder("853933", { action: "mark_paid" });
 
@@ -106,7 +106,7 @@ describe("order service", () => {
     });
 
     expect(view.order.processingStatus).toBe("received");
-    expect(view.order.paymentStatus).toBe("paid");
+    expect(view.order.paymentStatus).toBe("unpaid");
     expect(view.order.processedCount).toBe(0);
     expect(view.order.totalKopecks).toBe(0);
     expect(view.summary.totalKopecks).toBe(0);
@@ -193,7 +193,7 @@ describe("order service", () => {
     });
 
     expect(view.order.processingStatus).toBe("matching");
-    expect(view.order.paymentStatus).toBe("paid");
+    expect(view.order.paymentStatus).toBe("unpaid");
     expect(view.order.processedCount).toBe(0);
     expect(view.order.totalKopecks).toBe(0);
     expect(view.order.items.every((item) => item.status === "pending")).toBe(
@@ -291,7 +291,7 @@ describe("order service", () => {
     expect(second.order.paymentStatus).toBe("checking");
   });
 
-  it("allows mark_paid from unpaid, checking, and paid", async () => {
+  it("allows mark_paid from unpaid and checking", async () => {
     const unpaidService = createService();
     const fromUnpaid = await unpaidService.patchOrder("853933", {
       action: "mark_paid",
@@ -306,11 +306,40 @@ describe("order service", () => {
       action: "mark_paid",
     });
     expect(fromChecking.order.paymentStatus).toBe("paid");
+  });
 
-    const paidAgain = await checkingService.patchOrder("853933", {
-      action: "mark_paid",
-    });
-    expect(paidAgain.order.paymentStatus).toBe("paid");
+  it("throws OrderConflictError on a second mark_paid", async () => {
+    const service = createService();
+    await service.patchOrder("853933", { action: "mark_paid" });
+
+    await expect(
+      service.patchOrder("853933", { action: "mark_paid" }),
+    ).rejects.toBeInstanceOf(OrderConflictError);
+  });
+
+  it("throws OrderConflictError for payment actions with no ready positions", async () => {
+    const presets: ProcessingStatus[] = ["received", "matching"];
+    for (const preset of presets) {
+      const checkingService = createService();
+      await checkingService.patchOrder("853933", {
+        action: "set_lifecycle",
+        preset,
+      });
+      await expect(
+        checkingService.patchOrder("853933", {
+          action: "mark_payment_checking",
+        }),
+      ).rejects.toBeInstanceOf(OrderConflictError);
+
+      const paidService = createService();
+      await paidService.patchOrder("853933", {
+        action: "set_lifecycle",
+        preset,
+      });
+      await expect(
+        paidService.patchOrder("853933", { action: "mark_paid" }),
+      ).rejects.toBeInstanceOf(OrderConflictError);
+    }
   });
 
   it("throws OrderNotFoundError for patch and reset of an unknown order", async () => {

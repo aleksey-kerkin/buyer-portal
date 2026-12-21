@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DemoBar, type DemoAction } from "@/components/demo-bar";
 import { Entrance } from "@/components/entrance";
 import { ItemList } from "@/components/item-list";
@@ -11,6 +11,7 @@ import { StatusSummary } from "@/components/status-summary";
 import { SummaryInvoiceCard } from "@/components/summary-invoice-card";
 import type { OrderView } from "@/domain/order-view";
 import { HIGHLIGHT_DURATION_MS } from "@/lib/motion";
+import { shouldApplyMountSync } from "@/lib/order-sync";
 import { useChangePulse } from "@/lib/use-change-pulse";
 
 const ORDER_NUMBER = "853933";
@@ -34,8 +35,8 @@ async function readErrorMessage(response: Response): Promise<string> {
   return "Не удалось выполнить действие.";
 }
 
-async function fetchOrderView(): Promise<OrderView> {
-  const response = await fetch(ORDER_URL, { cache: "no-store" });
+async function fetchOrderView(signal?: AbortSignal): Promise<OrderView> {
+  const response = await fetch(ORDER_URL, { cache: "no-store", signal });
   if (!response.ok) {
     throw new Error("load-failed");
   }
@@ -69,6 +70,8 @@ export function BuyerPortal({
       : null,
     560,
   );
+  const syncGenerationRef = useRef(0);
+  const mountAbortRef = useRef<AbortController | null>(null);
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -85,11 +88,48 @@ export function BuyerPortal({
   }, []);
 
   useEffect(() => {
-    if (initialOrder) {
-      return;
-    }
-    void loadOrder();
-  }, [initialOrder, loadOrder]);
+    const startedGeneration = syncGenerationRef.current;
+    const controller = new AbortController();
+    mountAbortRef.current = controller;
+
+    void (async () => {
+      try {
+        const nextView = await fetchOrderView(controller.signal);
+        if (
+          !shouldApplyMountSync(
+            startedGeneration,
+            syncGenerationRef.current,
+          )
+        ) {
+          return;
+        }
+        setView(nextView);
+        setLoadError(false);
+        setLoading(false);
+      } catch {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (
+          !shouldApplyMountSync(
+            startedGeneration,
+            syncGenerationRef.current,
+          )
+        ) {
+          return;
+        }
+        if (!initialOrder) {
+          setView(null);
+          setLoadError(true);
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [initialOrder]);
 
   const reloadAfterMutation = useCallback(async () => {
     const nextView = await fetchOrderView();
@@ -98,6 +138,8 @@ export function BuyerPortal({
 
   const handleAction = useCallback(
     async (action: DemoAction): Promise<boolean> => {
+      syncGenerationRef.current += 1;
+      mountAbortRef.current?.abort();
       setBusy(true);
       setActionError(null);
       try {
