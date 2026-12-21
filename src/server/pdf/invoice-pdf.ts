@@ -8,18 +8,31 @@ import {
   type PDFPage,
 } from "pdf-lib";
 import { formatRubles, remainingKopecks } from "@/domain/money";
+import { PAYMENT_LABELS } from "@/domain/status";
 import type { Order, OrderItem } from "@/domain/types";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
-const MARGIN_X = 36;
-const MARGIN_TOP = 40;
-const MARGIN_BOTTOM = 48;
+const MARGIN_X = 48;
+const MARGIN_TOP = 46;
+const MARGIN_BOTTOM = 56;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
-const INK = rgb(0x16 / 255, 0x18 / 255, 0x1d / 255);
-const MUTED = rgb(0x52 / 255, 0x58 / 255, 0x66 / 255);
-const RULE = rgb(0xe4 / 255, 0xe2 / 255, 0xda / 255);
-const DISCLAIMER = "Учебный счёт. Не для реальных платежей.";
+const NAVY = rgb(0x1d / 255, 0x35 / 255, 0x57 / 255);
+const INK = rgb(0x1f / 255, 0x29 / 255, 0x37 / 255);
+const MUTED = rgb(0x6b / 255, 0x72 / 255, 0x80 / 255);
+const BANNER_FILL = rgb(0xfd / 255, 0xf6 / 255, 0xdc / 255);
+const BANNER_BORDER = rgb(0xe5 / 255, 0xd2 / 255, 0x8a / 255);
+const TABLE_HEADER = rgb(0xea / 255, 0xef / 255, 0xf5 / 255);
+const ROW_RULE = rgb(0xe5 / 255, 0xe7 / 255, 0xeb / 255);
+const SUPPLIER_LINE =
+  "Поставщик: ООО Учебный поставщик (вымышленная организация).";
+const BANNER_TEXT =
+  "ВЫМЫШЛЕННЫЕ ДАННЫЕ. НЕ ДЛЯ РЕАЛЬНЫХ ПЛАТЕЖЕЙ.";
+const FOOTER_TEXT =
+  "Учебный документ / Вымышленные реквизиты / Не для реальных платежей";
+const TRAINING_NOTE = "Учебная сумма, без НДС.";
+const BANK_NOTE =
+  "Банковские реквизиты не указаны: документ учебный.";
 
 type Fonts = {
   regular: PDFFont;
@@ -27,23 +40,20 @@ type Fonts = {
 };
 
 type Column = {
-  key: string;
+  key: "index" | "supplier" | "qty" | "price" | "total";
   title: string;
   width: number;
   align?: "left" | "right";
 };
 
-const COL_PAD = 4;
+const COL_PAD = 6;
 
 const TABLE_COLUMNS: Column[] = [
-  { key: "index", title: "№", width: 18 },
-  { key: "client", title: "Покупатель", width: 96 },
-  { key: "supplier", title: "Поставщик", width: 112 },
-  { key: "sku", title: "Артикул", width: 48 },
-  { key: "qty", title: "Кол-во", width: 38, align: "right" },
-  { key: "price", title: "Цена", width: 58, align: "right" },
-  { key: "total", title: "Сумма", width: 62, align: "right" },
-  { key: "eta", title: "Срок", width: 91 },
+  { key: "index", title: "№", width: 28 },
+  { key: "supplier", title: "Товар поставщика", width: 273.28 },
+  { key: "qty", title: "Кол-во", width: 58, align: "right" },
+  { key: "price", title: "Цена, руб.", width: 68, align: "right" },
+  { key: "total", title: "Сумма, руб.", width: 72, align: "right" },
 ];
 
 function loadFontBytes(filename: string): Uint8Array {
@@ -112,83 +122,76 @@ function pendingItems(order: Order): OrderItem[] {
   return order.items.filter((item) => item.status === "pending");
 }
 
-export function invoiceSurchargeLines(order: Order): string[] {
-  const remaining = remainingKopecks(
-    order.totalKopecks,
-    order.paidKopecks ?? 0,
-  );
-  if ((order.paidKopecks ?? 0) > 0 && remaining > 0) {
-    return [
-      `Оплачено: ${formatRubles(order.paidKopecks)}`,
-      `К доплате: ${formatRubles(remaining)} без НДС`,
-    ];
-  }
-  return [];
-}
-
-function pendingNote(order: Order): string | null {
-  const pending = pendingItems(order);
-  if (pending.length === 0) {
-    return null;
-  }
-
-  const names = pending
-    .map((item) => `«${item.clientName}»`)
-    .join(", ");
-  const subject =
-    pending.length === 1
-      ? `Позиция ${names} ещё в подборе.`
-      : `Позиции ${names} ещё в подборе.`;
-
-  return [
-    "Счёт включает только подобранные позиции.",
-    subject,
-    "Итог изменится после завершения подбора.",
-  ].join(" ");
-}
-
 function keepUnitsTogether(text: string): string {
   return text.replace(/(\d)\s+(мм|м|шт\.)/g, "$1\u00A0$2");
 }
 
-function itemCells(item: OrderItem): Record<string, string> {
+function formatAmount(kopecks: number): string {
+  return formatRubles(kopecks).replace(" ₽", "");
+}
+
+function itemCells(item: OrderItem): Record<Column["key"], string> {
   return {
     index: String(item.id),
-    client: keepUnitsTogether(item.clientName),
     supplier: keepUnitsTogether(item.supplierName ?? ""),
-    sku: item.supplierSku ?? "",
     qty: `${item.quantity}\u00A0${item.unit}`,
     price:
       item.unitPriceKopecks === null
         ? ""
-        : formatRubles(item.unitPriceKopecks),
+        : formatAmount(item.unitPriceKopecks),
     total:
       item.lineTotalKopecks === null
         ? ""
-        : formatRubles(item.lineTotalKopecks),
-    eta: item.shippingEta ?? "",
+        : formatAmount(item.lineTotalKopecks),
   };
+}
+
+function pendingNote(item: OrderItem): string {
+  return [
+    `Позиция ${item.id}: ${item.clientName},`,
+    `${item.quantity} ${item.unit} — ожидает подбора,`,
+    "в счёт и итог не включена.",
+  ].join(" ");
+}
+
+function coverageNote(order: Order): string {
+  const matched = matchedItems(order).length;
+  const status = PAYMENT_LABELS[order.paymentStatus];
+  if (pendingItems(order).length === 0) {
+    return [
+      `В счёт включены все ${order.totalCount} подобранных позиций.`,
+      `Статус оплаты: ${status}.`,
+    ].join(" ");
+  }
+
+  return [
+    `В счёт включены ${matched} из ${order.totalCount} позиций.`,
+    `Статус оплаты: ${status}.`,
+  ].join(" ");
 }
 
 class InvoicePainter {
   private page: PDFPage;
   private y: number;
+  private readonly pages: PDFPage[] = [];
 
   constructor(
     private readonly document: PDFDocument,
     private readonly fonts: Fonts,
   ) {
     this.page = this.document.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    this.pages.push(this.page);
     this.y = PAGE_HEIGHT - MARGIN_TOP;
   }
 
   drawInvoice(order: Order): void {
     this.drawHeader(order);
-    this.drawPayer(order);
+    this.drawBanner();
+    this.drawParties(order);
     this.drawTable(matchedItems(order));
-    this.drawTotal(order);
-    this.drawPendingNote(order);
-    this.drawFooter();
+    this.drawTotals(order);
+    this.drawNotes(order);
+    this.stampFooters();
   }
 
   private ensureSpace(needed: number): void {
@@ -196,70 +199,77 @@ class InvoicePainter {
       return;
     }
 
-    this.drawFooter();
     this.page = this.document.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    this.pages.push(this.page);
     this.y = PAGE_HEIGHT - MARGIN_TOP;
   }
 
-  private drawText(
-    text: string,
-    options: {
-      x?: number;
-      size: number;
-      font?: PDFFont;
-      color?: ReturnType<typeof rgb>;
-      maxWidth?: number;
-      lineGap?: number;
-    },
-  ): void {
-    const font = options.font ?? this.fonts.regular;
-    const x = options.x ?? MARGIN_X;
-    const maxWidth = options.maxWidth ?? CONTENT_WIDTH;
-    const lineGap = options.lineGap ?? 3;
-    const lines = wrapText(text, font, options.size, maxWidth);
+  private drawHeader(order: Order): void {
+    const title = "УЧЕБНЫЙ СЧЁТ";
+    const titleSize = 22;
+    this.page.drawText(title, {
+      x: MARGIN_X,
+      y: this.y - titleSize,
+      size: titleSize,
+      font: this.fonts.semiBold,
+      color: NAVY,
+    });
+    this.y -= titleSize + 8;
+
+    const subtitle = `${order.invoice.number} / Заявка №${order.number}`;
+    this.page.drawText(subtitle, {
+      x: MARGIN_X,
+      y: this.y - 10,
+      size: 10,
+      font: this.fonts.regular,
+      color: INK,
+    });
+    this.y -= 22;
+  }
+
+  private drawBanner(): void {
+    const height = 28;
+    const size = 10;
+    this.page.drawRectangle({
+      x: MARGIN_X,
+      y: this.y - height,
+      width: CONTENT_WIDTH,
+      height,
+      color: BANNER_FILL,
+      borderColor: BANNER_BORDER,
+      borderWidth: 1,
+    });
+    this.page.drawText(BANNER_TEXT, {
+      x: MARGIN_X + 12,
+      y: this.y - height / 2 - size / 2 + 1,
+      size,
+      font: this.fonts.semiBold,
+      color: NAVY,
+    });
+    this.y -= height + 16;
+  }
+
+  private drawParties(order: Order): void {
+    const lines = [
+      SUPPLIER_LINE,
+      `Плательщик: ${order.payer.name}`,
+      `Тестовые ИНН ${order.payer.inn} / КПП ${order.payer.kpp}`,
+      `${order.payer.address} / ${order.payer.email}`,
+      BANK_NOTE,
+    ];
 
     for (const line of lines) {
-      this.ensureSpace(options.size + lineGap);
       this.page.drawText(line, {
-        x,
-        y: this.y - options.size,
-        size: options.size,
-        font,
-        color: options.color ?? INK,
+        x: MARGIN_X,
+        y: this.y - 10,
+        size: 10,
+        font: this.fonts.regular,
+        color: INK,
       });
-      this.y -= options.size + lineGap;
+      this.y -= 15;
     }
-  }
 
-  private drawHeader(order: Order): void {
-    this.drawText("Учебный счёт", {
-      size: 18,
-      font: this.fonts.semiBold,
-      lineGap: 8,
-    });
-    this.drawText(`Счёт № ${order.invoice.number}`, {
-      size: 11,
-      font: this.fonts.semiBold,
-    });
-    this.drawText(`Заказ № ${order.number}`, { size: 11 });
-    this.drawText(DISCLAIMER, {
-      size: 9,
-      color: MUTED,
-      lineGap: 10,
-    });
-  }
-
-  private drawPayer(order: Order): void {
-    this.drawText("Плательщик", {
-      size: 11,
-      font: this.fonts.semiBold,
-      lineGap: 6,
-    });
-    this.drawText(order.payer.name, { size: 10 });
-    this.drawText(`ИНН ${order.payer.inn}`, { size: 10 });
-    this.drawText(`КПП ${order.payer.kpp}`, { size: 10 });
-    this.drawText(order.payer.address, { size: 10 });
-    this.drawText(order.payer.email, { size: 10, lineGap: 12 });
+    this.y -= 10;
   }
 
   private columnX(index: number): number {
@@ -273,16 +283,16 @@ class InvoicePainter {
   }
 
   private drawTableHeader(): void {
-    const size = 7;
-    const headerHeight = 16;
+    const size = 9;
+    const headerHeight = 24;
     this.ensureSpace(headerHeight + 8);
-    this.page.drawLine({
-      start: { x: MARGIN_X, y: this.y },
-      end: { x: MARGIN_X + CONTENT_WIDTH, y: this.y },
-      thickness: 0.6,
-      color: RULE,
+    this.page.drawRectangle({
+      x: MARGIN_X,
+      y: this.y - headerHeight,
+      width: CONTENT_WIDTH,
+      height: headerHeight,
+      color: TABLE_HEADER,
     });
-    this.y -= 4;
 
     TABLE_COLUMNS.forEach((column, index) => {
       const x = this.columnX(index);
@@ -296,48 +306,41 @@ class InvoicePainter {
           : x + COL_PAD;
       this.page.drawText(column.title, {
         x: textX,
-        y: this.y - size,
+        y: this.y - 16,
         size,
         font: this.fonts.semiBold,
-        color: MUTED,
+        color: NAVY,
       });
     });
 
     this.y -= headerHeight;
-    this.page.drawLine({
-      start: { x: MARGIN_X, y: this.y + 4 },
-      end: { x: MARGIN_X + CONTENT_WIDTH, y: this.y + 4 },
-      thickness: 0.6,
-      color: RULE,
-    });
   }
 
   private drawTable(items: OrderItem[]): void {
-    this.drawText("Подобранные позиции", {
-      size: 11,
-      font: this.fonts.semiBold,
-      lineGap: 8,
-    });
     this.drawTableHeader();
 
     if (items.length === 0) {
-      this.drawText("Подобранных позиций пока нет.", {
-        size: 9,
+      this.y -= 18;
+      this.page.drawText("Подобранных позиций пока нет.", {
+        x: MARGIN_X,
+        y: this.y,
+        size: 10,
+        font: this.fonts.regular,
         color: MUTED,
-        lineGap: 10,
       });
+      this.y -= 16;
       return;
     }
 
-    const size = 7;
-    const lineGap = 2;
-    const rowPadding = 5;
+    const size = 9;
+    const lineGap = 3;
+    const rowPadding = 10;
 
     for (const item of items) {
       const cells = itemCells(item);
       const wrapped = TABLE_COLUMNS.map((column) =>
         wrapText(
-          cells[column.key] ?? "",
+          cells[column.key],
           this.fonts.regular,
           size,
           column.width - COL_PAD * 2,
@@ -346,11 +349,12 @@ class InvoicePainter {
       const lineCount = Math.max(
         ...wrapped.map((lines) => lines.length),
       );
-      const rowHeight = lineCount * (size + lineGap) + rowPadding;
+      const rowHeight =
+        lineCount * size + (lineCount - 1) * lineGap + rowPadding;
 
       if (this.y - rowHeight < MARGIN_BOTTOM) {
-        this.drawFooter();
         this.page = this.document.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+        this.pages.push(this.page);
         this.y = PAGE_HEIGHT - MARGIN_TOP;
         this.drawTableHeader();
       }
@@ -374,6 +378,7 @@ class InvoicePainter {
             x: textX,
             y:
               this.y -
+              8 -
               size -
               lineIndex * (size + lineGap),
             size,
@@ -384,57 +389,147 @@ class InvoicePainter {
       });
 
       this.y -= rowHeight;
-    }
-
-    this.y -= 8;
-  }
-
-  private drawTotal(order: Order): void {
-    this.ensureSpace(28);
-    this.page.drawLine({
-      start: { x: MARGIN_X, y: this.y },
-      end: { x: MARGIN_X + CONTENT_WIDTH, y: this.y },
-      thickness: 0.6,
-      color: RULE,
-    });
-    this.y -= 14;
-    this.drawText(
-      `Итого: ${formatRubles(order.totalKopecks)} без НДС`,
-      {
-        size: 12,
-        font: this.fonts.semiBold,
-        lineGap: 10,
-      },
-    );
-    for (const line of invoiceSurchargeLines(order)) {
-      this.drawText(line, {
-        size: 10,
-        font: this.fonts.semiBold,
-        lineGap: 4,
+      this.page.drawLine({
+        start: { x: MARGIN_X, y: this.y },
+        end: { x: MARGIN_X + CONTENT_WIDTH, y: this.y },
+        thickness: 0.6,
+        color: ROW_RULE,
       });
     }
+
+    this.y -= 18;
   }
 
-  private drawPendingNote(order: Order): void {
-    const note = pendingNote(order);
-    if (!note) {
+  private drawRightText(
+    text: string,
+    size: number,
+    font: PDFFont,
+    color: ReturnType<typeof rgb>,
+    lineGap: number,
+  ): void {
+    this.ensureSpace(size + lineGap);
+    const textWidth = font.widthOfTextAtSize(text, size);
+    this.page.drawText(text, {
+      x: MARGIN_X + CONTENT_WIDTH - textWidth,
+      y: this.y - size,
+      size,
+      font,
+      color,
+    });
+    this.y -= size + lineGap;
+  }
+
+  private drawTotals(order: Order): void {
+    const remaining = remainingKopecks(
+      order.totalKopecks,
+      order.paidKopecks,
+    );
+    const total = formatRubles(order.totalKopecks);
+
+    if (order.paidKopecks > 0 && remaining > 0) {
+      this.drawRightText(
+        `Итого по заказу: ${total} без НДС`,
+        13,
+        this.fonts.semiBold,
+        NAVY,
+        6,
+      );
+      this.drawRightText(
+        `Оплачено: ${formatRubles(order.paidKopecks)}`,
+        11,
+        this.fonts.regular,
+        INK,
+        6,
+      );
+      this.drawRightText(
+        `К доплате: ${formatRubles(remaining)} без НДС`,
+        14,
+        this.fonts.semiBold,
+        NAVY,
+        12,
+      );
       return;
     }
 
-    this.drawText(note, {
-      size: 9,
-      color: MUTED,
-      lineGap: 8,
-    });
+    if (order.paidKopecks > 0 && remaining === 0) {
+      this.drawRightText(
+        `Итого: ${total} без НДС`,
+        14,
+        this.fonts.semiBold,
+        NAVY,
+        6,
+      );
+      this.drawRightText(
+        `Оплачено: ${formatRubles(order.paidKopecks)}`,
+        11,
+        this.fonts.regular,
+        INK,
+        12,
+      );
+      return;
+    }
+
+    this.drawRightText(
+      `Итого к оплате: ${total} без НДС`,
+      14,
+      this.fonts.semiBold,
+      NAVY,
+      12,
+    );
   }
 
-  private drawFooter(): void {
-    this.page.drawText(DISCLAIMER, {
-      x: MARGIN_X,
-      y: 24,
-      size: 8,
-      font: this.fonts.regular,
-      color: MUTED,
+  private drawNotes(order: Order): void {
+    const notes = [
+      TRAINING_NOTE,
+      ...pendingItems(order).map(pendingNote),
+      coverageNote(order),
+    ];
+
+    for (const note of notes) {
+      const lines = wrapText(
+        note,
+        this.fonts.regular,
+        9,
+        CONTENT_WIDTH,
+      );
+      for (const line of lines) {
+        this.ensureSpace(13);
+        this.page.drawText(line, {
+          x: MARGIN_X,
+          y: this.y - 9,
+          size: 9,
+          font: this.fonts.regular,
+          color: MUTED,
+        });
+        this.y -= 13;
+      }
+      this.y -= 3;
+    }
+  }
+
+  private stampFooters(): void {
+    const pageCount = this.pages.length;
+    this.pages.forEach((page, index) => {
+      page.drawText(FOOTER_TEXT, {
+        x: MARGIN_X,
+        y: 28,
+        size: 8,
+        font: this.fonts.regular,
+        color: MUTED,
+      });
+      const label =
+        pageCount === 1 ? "1" : `${index + 1} / ${pageCount}`;
+      const labelWidth = this.fonts.regular.widthOfTextAtSize(
+        label,
+        8,
+      );
+      page.drawText(label, {
+        x: MARGIN_X + CONTENT_WIDTH - labelWidth,
+        y: 28,
+        size: 8,
+        font: this.fonts.regular,
+        color: MUTED,
+      });
     });
   }
 }

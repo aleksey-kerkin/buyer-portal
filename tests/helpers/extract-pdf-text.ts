@@ -7,7 +7,7 @@ export function extractPdfText(bytes: Uint8Array): string {
   const directory = mkdtempSync(join(tmpdir(), "invoice-pdf-"));
   const pdfPath = join(directory, "invoice.pdf");
   writeFileSync(pdfPath, bytes);
-  return execFileSync("pdftotext", ["-layout", pdfPath, "-"], {
+  return execFileSync("pdftotext", [pdfPath, "-"], {
     encoding: "utf8",
   });
 }
