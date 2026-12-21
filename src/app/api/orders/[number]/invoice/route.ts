@@ -30,6 +30,7 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": disposition,
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {

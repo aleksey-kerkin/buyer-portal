@@ -168,6 +168,7 @@ export function BuyerPortal({
           busy={busy}
           error={actionError}
           processingStatus={view.order.processingStatus}
+          paymentStatus={view.order.paymentStatus}
           processingLabel={view.status.processing.label}
           onAction={handleAction}
         />

@@ -39,8 +39,11 @@ export function SummaryInvoiceCard({
 }: SummaryInvoiceCardProps) {
   const preliminary = summary.pendingCount > 0;
   const remainingNote = remainingItemsNote(summary.pendingCount);
+  const invoiceReady = summary.matchedCount > 0;
   const downloadHref = `/api/orders/${orderNumber}/invoice?download=1`;
   const openHref = `/api/orders/${orderNumber}/invoice`;
+  const disabledPdfClass =
+    "inline-flex min-h-10 cursor-not-allowed items-center justify-center gap-2 px-3 text-sm font-medium opacity-60";
 
   return (
     <section className="border border-border bg-card p-3.5">
@@ -82,22 +85,46 @@ export function SummaryInvoiceCard({
       <p className="mt-2 font-mono text-xs text-ink">{invoice.number}</p>
       <p className="mt-0.5 text-xs leading-snug text-muted">{invoice.note}</p>
       <div className="mt-2.5 flex flex-col gap-1.5">
-        <a
-          href={downloadHref}
-          className="inline-flex min-h-10 items-center justify-center gap-2 bg-accent px-3 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          <DownloadIcon className="h-4 w-4" />
-          Скачать счёт PDF
-        </a>
-        <a
-          href={openHref}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-10 items-center justify-center gap-2 border border-accent px-3 text-sm font-medium text-accent hover:bg-canvas"
-        >
-          <ExternalLinkIcon className="h-4 w-4" />
-          Открыть PDF
-        </a>
+        {invoiceReady ? (
+          <>
+            <a
+              href={downloadHref}
+              className="inline-flex min-h-10 items-center justify-center gap-2 bg-accent px-3 text-sm font-medium text-white hover:bg-accent-hover"
+            >
+              <DownloadIcon className="h-4 w-4" />
+              Скачать счёт PDF
+            </a>
+            <a
+              href={openHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-10 items-center justify-center gap-2 border border-accent px-3 text-sm font-medium text-accent hover:bg-canvas"
+            >
+              <ExternalLinkIcon className="h-4 w-4" />
+              Открыть PDF
+            </a>
+          </>
+        ) : (
+          <>
+            <span
+              aria-disabled="true"
+              className={`${disabledPdfClass} bg-accent text-white`}
+            >
+              <DownloadIcon className="h-4 w-4" />
+              Скачать счёт PDF
+            </span>
+            <span
+              aria-disabled="true"
+              className={`${disabledPdfClass} border border-accent text-accent`}
+            >
+              <ExternalLinkIcon className="h-4 w-4" />
+              Открыть PDF
+            </span>
+            <p className="text-xs leading-snug text-muted">
+              Счёт сформируется после подбора позиций
+            </p>
+          </>
+        )}
       </div>
     </section>
   );

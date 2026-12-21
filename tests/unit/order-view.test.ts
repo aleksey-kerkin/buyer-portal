@@ -249,6 +249,32 @@ describe("order view", () => {
     expect(paidView.status.buyerActionRequired).toBe(false);
   });
 
+  it("uses payment-aware next copy on ready_complete", () => {
+    const unpaid = matchEveryItem(loadSeedOrder());
+    expect(buildOrderView(unpaid).status.next).toBe(
+      "После оплаты заказ можно комплектовать к отгрузке.",
+    );
+
+    const checking = structuredClone(unpaid);
+    checking.paymentStatus = "checking";
+    expect(buildOrderView(checking).status.next).toBe(
+      "После подтверждения оплаты начнём комплектацию к отгрузке.",
+    );
+
+    const paid = structuredClone(unpaid);
+    paid.paymentStatus = "paid";
+    const paidView = buildOrderView(paid);
+    expect(paidView.status.next).toBe(
+      "Передаём заказ на комплектацию и отгрузку.",
+    );
+    expect(paidView.status.action).toBe(
+      "Оплата получена. Ожидайте комплектацию и отгрузку.",
+    );
+    expect(paidView.status.next).not.toBe(
+      "После оплаты заказ можно комплектовать к отгрузке.",
+    );
+  });
+
   it("builds timeline states for each processing status", () => {
     for (const [currentIndex, status] of PROCESSING_CODES.entries()) {
       const timeline = buildTimeline(status);
