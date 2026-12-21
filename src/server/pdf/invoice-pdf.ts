@@ -56,7 +56,7 @@ function wrapText(
   size: number,
   maxWidth: number,
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = text.split(/[ \t\n\r]+/).filter(Boolean);
   if (words.length === 0) {
     return [""];
   }
@@ -133,13 +133,17 @@ function pendingNote(order: Order): string | null {
   ].join(" ");
 }
 
+function keepUnitsTogether(text: string): string {
+  return text.replace(/(\d)\s+(мм|м|шт\.)/g, "$1\u00A0$2");
+}
+
 function itemCells(item: OrderItem): Record<string, string> {
   return {
     index: String(item.id),
-    client: item.clientName,
-    supplier: item.supplierName ?? "",
+    client: keepUnitsTogether(item.clientName),
+    supplier: keepUnitsTogether(item.supplierName ?? ""),
     sku: item.supplierSku ?? "",
-    qty: `${item.quantity} ${item.unit}`,
+    qty: `${item.quantity}\u00A0${item.unit}`,
     price:
       item.unitPriceKopecks === null
         ? ""
