@@ -1,7 +1,9 @@
+"use client";
+
+import { AnimatedTotal } from "@/components/animated-total";
 import { DownloadIcon, ExternalLinkIcon } from "@/components/icons";
 import {
   FINAL_TOTAL_LABEL,
-  formatRubles,
   matchedItemsLabel,
   remainingItemsNote,
 } from "@/lib/format";
@@ -50,14 +52,12 @@ export function SummaryInvoiceCard({
       ) : (
         <p className="mt-1.5 text-xs text-muted">{FINAL_TOTAL_LABEL}</p>
       )}
-      <p
+      <AnimatedTotal
+        kopecks={summary.totalKopecks}
         className={`mt-1.5 inline-block px-1 text-[1.75rem] font-semibold leading-none tabular-nums tracking-tight text-ink ${
           highlightTotal ? "update-highlight" : ""
         }`}
-        data-testid="order-total"
-      >
-        {formatRubles(summary.totalKopecks)}
-      </p>
+      />
       <p className="mt-1 text-xs text-muted">
         {preliminary
           ? `Предварительный итог · ${summary.matchedCount} из ${summary.totalCount} позиций · без НДС`

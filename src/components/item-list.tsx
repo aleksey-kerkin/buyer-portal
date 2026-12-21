@@ -1,8 +1,15 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useState } from "react";
 import { ClockIcon } from "@/components/icons";
 import { formatRubles } from "@/lib/format";
+import {
+  MOTION_DURATION,
+  listHidden,
+  listVisible,
+  tween,
+} from "@/lib/motion";
 import type { OrderItem } from "@/domain/types";
 import type { OrderSummary } from "@/domain/order-view";
 
@@ -36,6 +43,10 @@ export function ItemList({
   highlightItemId = null,
 }: ItemListProps) {
   const [filter, setFilter] = useState<FilterId>("all");
+  const reducedMotion = useReducedMotion();
+  const listTransition = reducedMotion
+    ? { duration: 0 }
+    : tween(MOTION_DURATION.list);
 
   const visibleItems = useMemo(
     () => items.filter((item) => matchesFilter(item, filter)),
@@ -66,13 +77,20 @@ export function ItemList({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-9 border px-2.5 text-xs font-medium transition-colors duration-150 ease-out ${
+                className={`relative min-h-9 border px-2.5 text-xs font-medium ${
                   selected
-                    ? "border-accent bg-accent text-white"
+                    ? "border-accent text-white"
                     : "border-border bg-card text-ink hover:border-accent"
                 }`}
               >
-                {tab.label}
+                {selected ? (
+                  <motion.span
+                    layoutId="item-filter-pill"
+                    className="absolute inset-0 bg-accent"
+                    transition={listTransition}
+                  />
+                ) : null}
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -100,28 +118,38 @@ export function ItemList({
                 </tr>
               </thead>
               <tbody>
-                {visibleItems.map((item) => (
-                  <ItemTableRow
-                    key={item.id}
-                    item={item}
-                    highlighted={item.id === highlightItemId}
-                  />
-                ))}
+                <AnimatePresence initial={false} mode="popLayout">
+                  {visibleItems.map((item) => (
+                    <ItemTableRow
+                      key={item.id}
+                      item={item}
+                      highlighted={item.id === highlightItemId}
+                      transition={listTransition}
+                    />
+                  ))}
+                </AnimatePresence>
               </tbody>
             </table>
           </div>
           <ul className="lg:hidden">
-            {visibleItems.map((item) => (
-              <li
-                key={item.id}
-                className="border-b border-border last:border-b-0"
-              >
-                <ItemCard
-                  item={item}
-                  highlighted={item.id === highlightItemId}
-                />
-              </li>
-            ))}
+            <AnimatePresence initial={false} mode="popLayout">
+              {visibleItems.map((item) => (
+                <motion.li
+                  key={item.id}
+                  layout={!reducedMotion}
+                  initial={reducedMotion ? false : listHidden}
+                  animate={listVisible}
+                  exit={reducedMotion ? undefined : listHidden}
+                  transition={listTransition}
+                  className="border-b border-border last:border-b-0"
+                >
+                  <ItemCard
+                    item={item}
+                    highlighted={item.id === highlightItemId}
+                  />
+                </motion.li>
+              ))}
+            </AnimatePresence>
           </ul>
         </>
       )}
@@ -144,17 +172,28 @@ function PendingMeta() {
 function ItemTableRow({
   item,
   highlighted,
+  transition,
 }: {
   item: OrderItem;
   highlighted: boolean;
+  transition: { duration: number; ease?: readonly [number, number, number, number] };
 }) {
   const highlightClass = highlighted ? "update-highlight" : "";
+  const reducedMotion = useReducedMotion();
+  const motionProps = {
+    layout: !reducedMotion,
+    initial: reducedMotion ? false : listHidden,
+    animate: listVisible,
+    exit: reducedMotion ? undefined : listHidden,
+    transition,
+  } as const;
 
   if (item.status === "pending") {
     return (
-      <tr
+      <motion.tr
         className={`border-b border-border last:border-b-0 ${highlightClass}`}
         data-item-id={item.id}
+        {...motionProps}
       >
         <td
           className={`border-l-4 border-l-ochre bg-ochre-tint/50 px-4 py-2.5 ${highlightClass}`}
@@ -177,14 +216,15 @@ function ItemTableRow({
         >
           Цена и срок уточняются
         </td>
-      </tr>
+      </motion.tr>
     );
   }
 
   return (
-    <tr
+    <motion.tr
       className={`border-b border-border last:border-b-0 ${highlightClass}`}
       data-item-id={item.id}
+      {...motionProps}
     >
       <td className={`px-4 py-2.5 ${highlightClass}`}>
         <p className="font-medium leading-snug text-ink">{item.clientName}</p>
@@ -218,7 +258,7 @@ function ItemTableRow({
           ? null
           : formatRubles(item.lineTotalKopecks)}
       </td>
-    </tr>
+    </motion.tr>
   );
 }
 

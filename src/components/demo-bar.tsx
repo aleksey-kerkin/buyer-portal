@@ -1,9 +1,12 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { SlidersIcon } from "@/components/icons";
 import { PROCESSING_LABELS } from "@/domain/status";
 import type { ProcessingStatus } from "@/domain/types";
+import { shouldAutoCollapseDemoBar } from "@/lib/demo-bar";
+import { MOTION_DURATION, tween } from "@/lib/motion";
 
 export type DemoAction =
   | { type: "preset"; preset: ProcessingStatus }
@@ -17,7 +20,7 @@ type DemoBarProps = {
   error: string | null;
   processingStatus: ProcessingStatus;
   processingLabel: string;
-  onAction: (action: DemoAction) => void;
+  onAction: (action: DemoAction) => Promise<boolean>;
 };
 
 const PRESETS: ProcessingStatus[] = [
@@ -41,6 +44,7 @@ export function DemoBar({
   // undefined = CSS default: collapsed below 1024px, open on desktop.
   const [userOpen, setUserOpen] = useState<boolean | undefined>(undefined);
   const [desktop, setDesktop] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
@@ -78,6 +82,19 @@ export function DemoBar({
         : "hidden lg:inline-flex";
   const panelOpen =
     userOpen === undefined ? undefined : userOpen ? "true" : "false";
+
+  async function runAction(action: DemoAction) {
+    const succeeded = await onAction(action);
+    if (
+      shouldAutoCollapseDemoBar({
+        isDesktop: desktop,
+        actionType: action.type,
+        succeeded,
+      })
+    ) {
+      setUserOpen(false);
+    }
+  }
 
   return (
     <section className="border-b border-border bg-demo">
@@ -133,14 +150,27 @@ export function DemoBar({
                       type="button"
                       disabled={busy}
                       aria-pressed={active}
-                      onClick={() => onAction({ type: "preset", preset })}
-                      className={`min-h-8 border-r border-border px-2 text-xs font-medium transition-colors duration-150 ease-out last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      onClick={() => void runAction({ type: "preset", preset })}
+                      className={`relative min-h-8 border-r border-border px-2 text-xs font-medium last:border-r-0 disabled:cursor-not-allowed disabled:opacity-60 ${
                         active
-                          ? "bg-accent text-white"
+                          ? "text-white"
                           : "bg-card text-ink hover:bg-canvas"
                       }`}
                     >
-                      {PROCESSING_LABELS[preset]}
+                      {active ? (
+                        <motion.span
+                          layoutId="demo-stage-pill"
+                          className="absolute inset-0 bg-accent"
+                          transition={
+                            reducedMotion
+                              ? { duration: 0 }
+                              : tween(MOTION_DURATION.list)
+                          }
+                        />
+                      ) : null}
+                      <span className="relative z-10">
+                        {PROCESSING_LABELS[preset]}
+                      </span>
                     </button>
                   );
                 })}
@@ -156,7 +186,9 @@ export function DemoBar({
                   type="button"
                   className={actionClass}
                   disabled={busy}
-                  onClick={() => onAction({ type: "complete_pending_item" })}
+                  onClick={() =>
+                    void runAction({ type: "complete_pending_item" })
+                  }
                 >
                   Завершить подбор №10
                 </button>
@@ -164,7 +196,9 @@ export function DemoBar({
                   type="button"
                   className={actionClass}
                   disabled={busy}
-                  onClick={() => onAction({ type: "mark_payment_checking" })}
+                  onClick={() =>
+                    void runAction({ type: "mark_payment_checking" })
+                  }
                 >
                   Проверяем оплату
                 </button>
@@ -172,7 +206,7 @@ export function DemoBar({
                   type="button"
                   className={actionClass}
                   disabled={busy}
-                  onClick={() => onAction({ type: "mark_paid" })}
+                  onClick={() => void runAction({ type: "mark_paid" })}
                 >
                   Отметить оплату
                 </button>
@@ -181,7 +215,7 @@ export function DemoBar({
                   className="inline-flex min-h-8 items-center px-1.5 text-xs text-muted underline-offset-2 transition-colors duration-150 ease-out hover:text-ink hover:underline disabled:opacity-60"
                   disabled={busy}
                   aria-label="Сбросить к исходным данным"
-                  onClick={() => onAction({ type: "reset" })}
+                  onClick={() => void runAction({ type: "reset" })}
                 >
                   Сбросить
                 </button>

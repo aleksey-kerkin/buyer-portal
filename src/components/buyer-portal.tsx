@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DemoBar, type DemoAction } from "@/components/demo-bar";
+import { Entrance } from "@/components/entrance";
 import { ItemList } from "@/components/item-list";
+import { MotionProvider } from "@/components/motion-provider";
 import { OrderHeader } from "@/components/order-header";
 import { PayerCard } from "@/components/payer-card";
 import { StatusSummary } from "@/components/status-summary";
 import { SummaryInvoiceCard } from "@/components/summary-invoice-card";
 import type { OrderView } from "@/domain/order-view";
+import { HIGHLIGHT_DURATION_MS } from "@/lib/motion";
 import { useChangePulse } from "@/lib/use-change-pulse";
 
 const ORDER_NUMBER = "853933";
@@ -48,19 +51,19 @@ export function BuyerPortal() {
   const item10 = view?.order.items.find((item) => item.id === 10);
   const highlightTotal = useChangePulse(
     view ? String(view.summary.totalKopecks) : null,
-    600,
+    HIGHLIGHT_DURATION_MS,
   );
   const highlightItem10 = useChangePulse(
     item10
       ? `${item10.status}:${item10.unitPriceKopecks}:${item10.lineTotalKopecks}`
       : null,
-    600,
+    HIGHLIGHT_DURATION_MS,
   );
   const fadeGuidance = useChangePulse(
     view
       ? `${view.status.processing.code}:${view.status.payment.code}`
       : null,
-    150,
+    560,
   );
 
   const loadOrder = useCallback(async () => {
@@ -87,7 +90,7 @@ export function BuyerPortal() {
   }, []);
 
   const handleAction = useCallback(
-    async (action: DemoAction) => {
+    async (action: DemoAction): Promise<boolean> => {
       setBusy(true);
       setActionError(null);
       try {
@@ -113,12 +116,14 @@ export function BuyerPortal() {
 
         if (!response.ok) {
           setActionError(await readErrorMessage(response));
-          return;
+          return false;
         }
 
         await reloadAfterMutation();
+        return true;
       } catch {
         setActionError("Не удалось выполнить действие.");
+        return false;
       } finally {
         setBusy(false);
       }
@@ -150,58 +155,68 @@ export function BuyerPortal() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <DemoBar
-        busy={busy}
-        error={actionError}
-        processingStatus={view.order.processingStatus}
-        processingLabel={view.status.processing.label}
-        onAction={(action) => void handleAction(action)}
-      />
-      <main className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:py-4">
-        <OrderHeader
-          orderNumber={view.order.number}
-          payerName={view.order.payer.name}
-          status={view.status}
-          summary={view.summary}
+    <MotionProvider>
+      <div className="min-h-screen bg-canvas">
+        <DemoBar
+          busy={busy}
+          error={actionError}
+          processingStatus={view.order.processingStatus}
+          processingLabel={view.status.processing.label}
+          onAction={handleAction}
         />
-
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-          <div className="order-1">
-            <StatusSummary
-              status={view.status}
-              timeline={view.timeline}
-              fadeGuidance={fadeGuidance}
-            />
-          </div>
-
-          <aside className="order-2 flex flex-col gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <SummaryInvoiceCard
+        <main className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:py-4">
+          <Entrance index={0}>
+            <OrderHeader
               orderNumber={view.order.number}
+              payerName={view.order.payer.name}
+              status={view.status}
               summary={view.summary}
-              payment={view.status.payment}
-              paymentNote={view.status.paymentNote}
-              invoice={view.order.invoice}
-              highlightTotal={highlightTotal}
             />
-            <div className="hidden lg:block">
+          </Entrance>
+
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+            <div className="order-2 lg:order-1">
+              <Entrance index={1}>
+                <StatusSummary
+                  status={view.status}
+                  timeline={view.timeline}
+                  fadeGuidance={fadeGuidance}
+                />
+              </Entrance>
+            </div>
+
+            <aside className="order-1 flex flex-col gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:order-2">
+              <Entrance index={2}>
+                <SummaryInvoiceCard
+                  orderNumber={view.order.number}
+                  summary={view.summary}
+                  payment={view.status.payment}
+                  paymentNote={view.status.paymentNote}
+                  invoice={view.order.invoice}
+                  highlightTotal={highlightTotal}
+                />
+              </Entrance>
+              <div className="hidden lg:block">
+                <PayerCard payer={view.order.payer} />
+              </div>
+            </aside>
+
+            <div className="order-3 lg:col-start-1">
+              <Entrance index={3}>
+                <ItemList
+                  items={view.order.items}
+                  summary={view.summary}
+                  highlightItemId={highlightItem10 ? 10 : null}
+                />
+              </Entrance>
+            </div>
+
+            <div className="order-4 lg:hidden">
               <PayerCard payer={view.order.payer} />
             </div>
-          </aside>
-
-          <div className="order-3 lg:col-start-1">
-            <ItemList
-              items={view.order.items}
-              summary={view.summary}
-              highlightItemId={highlightItem10 ? 10 : null}
-            />
           </div>
-
-          <div className="order-4 lg:hidden">
-            <PayerCard payer={view.order.payer} />
-          </div>
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+    </MotionProvider>
   );
 }
