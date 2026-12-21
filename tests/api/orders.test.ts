@@ -42,7 +42,11 @@ describe("order API routes", () => {
     );
     const body = (await readJson(response)) as {
       summary: { totalKopecks: number };
-      order: { number: string; processingStatus: string };
+      order: {
+        number: string;
+        processingStatus: string;
+        invoice: { url: string };
+      };
       timeline: unknown[];
     };
 
@@ -50,6 +54,9 @@ describe("order API routes", () => {
     expect(body.summary.totalKopecks).toBe(13178600);
     expect(body.order.number).toBe(ORDER_NUMBER);
     expect(body.order.processingStatus).toBe("ready_partial");
+    expect(body.order.invoice.url).toBe(
+      "/api/orders/853933/invoice",
+    );
     expect(body.timeline).toHaveLength(5);
   });
 
@@ -266,6 +273,7 @@ describe("order API routes", () => {
       order: {
         processingStatus: string;
         paymentStatus: string;
+        invoice: { url: string };
         items: Array<{ id: number; status: string }>;
       };
     };
@@ -275,6 +283,9 @@ describe("order API routes", () => {
     expect(body.summary.totalKopecks).toBe(13178600);
     expect(body.order.processingStatus).toBe("ready_partial");
     expect(body.order.paymentStatus).toBe("unpaid");
+    expect(body.order.invoice.url).toBe(
+      "/api/orders/853933/invoice",
+    );
     expect(item10?.status).toBe("pending");
   });
 
