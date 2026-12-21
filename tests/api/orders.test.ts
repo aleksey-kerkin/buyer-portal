@@ -51,6 +51,9 @@ describe("order API routes", () => {
     };
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store",
+    );
     expect(body.summary.totalKopecks).toBe(13178600);
     expect(body.order.number).toBe(ORDER_NUMBER);
     expect(body.order.processingStatus).toBe("ready_partial");
@@ -259,6 +262,111 @@ describe("order API routes", () => {
     expect(response.status).toBe(200);
     expect(body.order.paymentStatus).toBe("paid");
     expect(body.status.payment.code).toBe("paid");
+  });
+
+  it("PATCH mark_paid twice returns 409 CONFLICT", async () => {
+    await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+
+    const response = await PATCH(
+      jsonRequest(
+        `http://localhost/api/orders/${ORDER_NUMBER}`,
+        "PATCH",
+        { action: "mark_paid" },
+      ),
+      routeContext(ORDER_NUMBER),
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(409);
+    expect(body).toEqual({
+      error: {
+        code: "CONFLICT",
+        message: "Действие сейчас недоступно.",
+      },
+    });
+  });
+
+  it("PATCH payment actions return 409 on received and matching", async () => {
+    const presets = ["received", "matching"] as const;
+    const actions = ["mark_payment_checking", "mark_paid"] as const;
+
+    for (const preset of presets) {
+      for (const action of actions) {
+        resetOrderRepositoryForTests();
+        await PATCH(
+          jsonRequest(
+            `http://localhost/api/orders/${ORDER_NUMBER}`,
+            "PATCH",
+            { action: "set_lifecycle", preset },
+          ),
+          routeContext(ORDER_NUMBER),
+        );
+
+        const response = await PATCH(
+          jsonRequest(
+            `http://localhost/api/orders/${ORDER_NUMBER}`,
+            "PATCH",
+            { action },
+          ),
+          routeContext(ORDER_NUMBER),
+        );
+        const body = await readJson(response);
+
+        expect(response.status).toBe(409);
+        expect(body).toEqual({
+          error: {
+            code: "CONFLICT",
+            message: "Действие сейчас недоступно.",
+          },
+        });
+      }
+    }
+  });
+
+  it("PATCH set_lifecycle to received or matching resets payment to unpaid", async () => {
+    const presets = ["received", "matching"] as const;
+
+    for (const preset of presets) {
+      resetOrderRepositoryForTests();
+      await PATCH(
+        jsonRequest(
+          `http://localhost/api/orders/${ORDER_NUMBER}`,
+          "PATCH",
+          { action: "mark_paid" },
+        ),
+        routeContext(ORDER_NUMBER),
+      );
+
+      const response = await PATCH(
+        jsonRequest(
+          `http://localhost/api/orders/${ORDER_NUMBER}`,
+          "PATCH",
+          { action: "set_lifecycle", preset },
+        ),
+        routeContext(ORDER_NUMBER),
+      );
+      const body = (await readJson(response)) as {
+        order: {
+          processingStatus: string;
+          paymentStatus: string;
+          processedCount: number;
+        };
+        summary: { totalKopecks: number };
+      };
+
+      expect(response.status).toBe(200);
+      expect(body.order.processingStatus).toBe(preset);
+      expect(body.order.paymentStatus).toBe("unpaid");
+      expect(body.order.processedCount).toBe(0);
+      expect(body.summary.totalKopecks).toBe(0);
+    }
   });
 
   it("PATCH unknown order returns 404 ORDER_NOT_FOUND", async () => {

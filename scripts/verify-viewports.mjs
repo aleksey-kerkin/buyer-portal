@@ -156,8 +156,21 @@ try {
     const page = await context.newPage();
     const pageErrors = [];
     attachPageGuards(page, viewport.name, pageErrors);
+    let mountSyncGets = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        request.url().includes("/api/orders/853933") &&
+        !request.url().includes("/invoice")
+      ) {
+        mountSyncGets += 1;
+      }
+    });
     await reset(page);
     await page.goto(BASE, { waitUntil: "networkidle" });
+    if (mountSyncGets < 1) {
+      fail(`${viewport.name} client did not sync GET /api/orders/853933 on load`);
+    }
     await page.getByText("Кабинет покупателя").waitFor();
     await page.waitForTimeout(450);
 
@@ -264,8 +277,52 @@ try {
       fail(`${viewport.name} PDF download stayed active with 0 matches`);
     }
     await page.getByText("Счёт сформируется после подбора позиций").waitFor();
+    const checkingOnMatching = page.getByRole("button", {
+      name: "Проверяем оплату",
+    });
+    const paidOnMatching = page.getByRole("button", {
+      name: "Отметить оплату",
+    });
+    if (
+      !(await checkingOnMatching.isDisabled()) ||
+      !(await paidOnMatching.isDisabled())
+    ) {
+      fail(`${viewport.name} payment buttons stayed enabled on matching`);
+    }
+    if (
+      (await checkingOnMatching.getAttribute("aria-disabled")) !== "true" ||
+      (await paidOnMatching.getAttribute("aria-disabled")) !== "true"
+    ) {
+      fail(`${viewport.name} payment buttons missing aria-disabled on matching`);
+    }
     await page.screenshot({
       path: `${ARTIFACTS}/${viewport.name}-matching-disabled.png`,
+      fullPage: false,
+    });
+
+    await stages.getByRole("button", { name: "Заявка принята" }).click();
+    await page.getByText("Заявка принята и поставлена в очередь на подбор.").waitFor();
+    await ensureDemoOpen(page);
+    const checkingOnReceived = page.getByRole("button", {
+      name: "Проверяем оплату",
+    });
+    const paidOnReceived = page.getByRole("button", {
+      name: "Отметить оплату",
+    });
+    if (
+      !(await checkingOnReceived.isDisabled()) ||
+      !(await paidOnReceived.isDisabled())
+    ) {
+      fail(`${viewport.name} payment buttons stayed enabled on received`);
+    }
+    if (
+      (await checkingOnReceived.getAttribute("aria-disabled")) !== "true" ||
+      (await paidOnReceived.getAttribute("aria-disabled")) !== "true"
+    ) {
+      fail(`${viewport.name} payment buttons missing aria-disabled on received`);
+    }
+    await page.screenshot({
+      path: `${ARTIFACTS}/${viewport.name}-received-disabled.png`,
       fullPage: false,
     });
 
@@ -464,6 +521,7 @@ try {
   if (reducedErrors.length > 0) {
     fail(reducedErrors.join("\n"));
   }
+  await reset(reducedPage);
   await reduced.close();
 
   const invoiceResponse = await fetch(`${BASE}/api/orders/853933/invoice`);
@@ -477,6 +535,80 @@ try {
   if (downloadResponse.headers.get("cache-control") !== "private, no-store") {
     fail("download invoice Cache-Control missing private, no-store");
   }
+
+  const orderGet = await fetch(`${BASE}/api/orders/853933`);
+  if (orderGet.headers.get("cache-control") !== "private, no-store") {
+    fail(
+      `order GET Cache-Control was ${orderGet.headers.get("cache-control")}`,
+    );
+  }
+
+  await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+  const homeHtml = await fetch(BASE).then((response) => response.text());
+  for (const needle of [
+    "853933",
+    "131",
+    "Учебный покупатель",
+    "Скачать",
+    "без НДС",
+  ]) {
+    if (!homeHtml.includes(needle)) {
+      fail(`GET / HTML missing ${needle}`);
+    }
+  }
+
+  async function patchOrder(body) {
+    return fetch(`${BASE}/api/orders/853933`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+  for (const preset of ["received", "matching"]) {
+    await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+    const presetResponse = await patchOrder({
+      action: "set_lifecycle",
+      preset,
+    });
+    if (!presetResponse.ok) {
+      fail(`set_lifecycle ${preset} failed: ${presetResponse.status}`);
+    }
+    for (const action of ["mark_payment_checking", "mark_paid"]) {
+      const conflict = await patchOrder({ action });
+      if (conflict.status !== 409) {
+        fail(`${action} on ${preset} returned ${conflict.status}, expected 409`);
+      }
+    }
+  }
+
+  await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+  const paidResponse = await patchOrder({ action: "mark_paid" });
+  if (!paidResponse.ok) {
+    fail(`first mark_paid failed: ${paidResponse.status}`);
+  }
+  const paidAgain = await patchOrder({ action: "mark_paid" });
+  if (paidAgain.status !== 409) {
+    fail(`repeat mark_paid returned ${paidAgain.status}, expected 409`);
+  }
+
+  for (const preset of ["received", "matching"]) {
+    await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
+    const marked = await patchOrder({ action: "mark_paid" });
+    if (!marked.ok) {
+      fail(`mark_paid before ${preset} failed: ${marked.status}`);
+    }
+    const rewound = await patchOrder({ action: "set_lifecycle", preset });
+    const rewoundBody = await rewound.json();
+    if (rewoundBody.order.paymentStatus !== "unpaid") {
+      fail(
+        `set_lifecycle ${preset} left payment ${rewoundBody.order.paymentStatus}`,
+      );
+    }
+  }
+
+  await fetch(`${BASE}/api/orders/853933/reset`, { method: "POST" });
 
   writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
   console.log(JSON.stringify({ ok: true, results, cacheControl }, null, 2));

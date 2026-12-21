@@ -121,6 +121,21 @@ describe("DemoBar hardening", () => {
     ).toBeEnabled();
   });
 
+  it("disables both payment buttons on received and matching", () => {
+    for (const status of ["received", "matching"] as const) {
+      const { unmount } = renderBar(status, "unpaid", "Заявка принята");
+      const checking = screen.getByRole("button", {
+        name: "Проверяем оплату",
+      });
+      const paid = screen.getByRole("button", { name: "Отметить оплату" });
+      expect(checking).toBeDisabled();
+      expect(paid).toBeDisabled();
+      expect(checking).toHaveAttribute("aria-disabled", "true");
+      expect(paid).toHaveAttribute("aria-disabled", "true");
+      unmount();
+    }
+  });
+
   it("does not duplicate Развернуть in the collapsed label", () => {
     renderBar("ready_partial", "unpaid");
     expect(

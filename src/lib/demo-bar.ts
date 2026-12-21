@@ -36,12 +36,28 @@ export function canCompletePendingItem(
   return processingStatus === "ready_partial";
 }
 
-export function canMarkPaymentChecking(
-  paymentStatus: PaymentStatus,
+function hasAvailableInvoice(
+  processingStatus: ProcessingStatus,
 ): boolean {
-  return paymentStatus === "unpaid";
+  return (
+    processingStatus !== "received" && processingStatus !== "matching"
+  );
 }
 
-export function canMarkPaid(paymentStatus: PaymentStatus): boolean {
-  return paymentStatus !== "paid";
+export function canMarkPaymentChecking(
+  paymentStatus: PaymentStatus,
+  processingStatus: ProcessingStatus,
+): boolean {
+  return (
+    hasAvailableInvoice(processingStatus) && paymentStatus === "unpaid"
+  );
+}
+
+export function canMarkPaid(
+  paymentStatus: PaymentStatus,
+  processingStatus: ProcessingStatus,
+): boolean {
+  return (
+    hasAvailableInvoice(processingStatus) && paymentStatus !== "paid"
+  );
 }

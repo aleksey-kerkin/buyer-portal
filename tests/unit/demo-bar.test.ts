@@ -79,20 +79,22 @@ describe("demo bar API action enable rules", () => {
     }
   });
 
-  it("enables payment checking only while unpaid", () => {
-    const cases: Array<[PaymentStatus, boolean]> = [
-      ["unpaid", true],
-      ["checking", false],
-      ["paid", false],
-    ];
-    for (const [status, enabled] of cases) {
-      expect(canMarkPaymentChecking(status)).toBe(enabled);
-    }
+  it("enables payment checking only while unpaid and an invoice exists", () => {
+    expect(canMarkPaymentChecking("unpaid", "ready_partial")).toBe(true);
+    expect(canMarkPaymentChecking("unpaid", "ready_complete")).toBe(true);
+    expect(canMarkPaymentChecking("unpaid", "shipped")).toBe(true);
+    expect(canMarkPaymentChecking("checking", "ready_partial")).toBe(false);
+    expect(canMarkPaymentChecking("paid", "ready_partial")).toBe(false);
+    expect(canMarkPaymentChecking("unpaid", "received")).toBe(false);
+    expect(canMarkPaymentChecking("unpaid", "matching")).toBe(false);
   });
 
-  it("disables mark paid only after payment is paid", () => {
-    expect(canMarkPaid("unpaid")).toBe(true);
-    expect(canMarkPaid("checking")).toBe(true);
-    expect(canMarkPaid("paid")).toBe(false);
+  it("disables mark paid after payment is paid or before an invoice exists", () => {
+    expect(canMarkPaid("unpaid", "ready_partial")).toBe(true);
+    expect(canMarkPaid("checking", "ready_complete")).toBe(true);
+    expect(canMarkPaid("paid", "ready_partial")).toBe(false);
+    expect(canMarkPaid("unpaid", "received")).toBe(false);
+    expect(canMarkPaid("unpaid", "matching")).toBe(false);
+    expect(canMarkPaid("checking", "matching")).toBe(false);
   });
 });

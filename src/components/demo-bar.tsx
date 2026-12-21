@@ -63,8 +63,16 @@ export function DemoBar({
 
   const expanded = userOpen ?? desktop;
   const completeEnabled = canCompletePendingItem(processingStatus);
-  const checkingEnabled = canMarkPaymentChecking(paymentStatus);
-  const paidEnabled = canMarkPaid(paymentStatus);
+  const invoiceReady =
+    processingStatus !== "received" && processingStatus !== "matching";
+  const checkingEnabled = canMarkPaymentChecking(
+    paymentStatus,
+    processingStatus,
+  );
+  const paidEnabled = canMarkPaid(paymentStatus, processingStatus);
+  const paymentBlockedTitle = invoiceReady
+    ? undefined
+    : "Счёт появится после подбора позиций";
 
   const collapsedTitleClass =
     userOpen === true
@@ -219,7 +227,8 @@ export function DemoBar({
                   title={
                     checkingEnabled
                       ? undefined
-                      : "Оплата уже проверяется или получена"
+                      : (paymentBlockedTitle ??
+                        "Оплата уже проверяется или получена")
                   }
                   onClick={() =>
                     void runAction({ type: "mark_payment_checking" })
@@ -232,7 +241,11 @@ export function DemoBar({
                   className={actionClass}
                   disabled={busy || !paidEnabled}
                   aria-disabled={busy || !paidEnabled}
-                  title={paidEnabled ? undefined : "Оплата уже отмечена"}
+                  title={
+                    paidEnabled
+                      ? undefined
+                      : (paymentBlockedTitle ?? "Оплата уже отмечена")
+                  }
                   onClick={() => void runAction({ type: "mark_paid" })}
                 >
                   Отметить оплату
